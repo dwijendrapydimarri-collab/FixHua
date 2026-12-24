@@ -263,7 +263,7 @@ export function FlowFloorSplit({
                   <p className="font-medium text-[var(--ink)]">
                     Quote {idx + 1}: {q.label}
                   </p>
-                  <p className="mt-0.5 break-all font-mono text-[var(--ink-muted)]">
+                  <p className="mt-0.5 break-words [overflow-wrap:anywhere] font-mono text-[var(--ink-muted)]">
                     {liveTicket
                       ? isZeroHash(q.hash)
                         ? "Not submitted"

@@ -8,7 +8,7 @@ interface DemoControlsPanelProps {
 
 export function DemoControlsPanel({ demoData }: DemoControlsPanelProps) {
   return (
-    <details className="auditor-details ledger-card overflow-hidden">
+    <details className="auditor-details ledger-card">
       <summary className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <SlidersHorizontal className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
@@ -27,7 +27,7 @@ export function DemoControlsPanel({ demoData }: DemoControlsPanelProps) {
         />
       </summary>
 
-      <div className="space-y-4 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-4 sm:px-5">
+      <div className="space-y-4 rounded-b-md border-t border-[var(--border)] bg-[var(--bg)] px-4 py-4 sm:px-5">
         <p className="text-xs text-[var(--ink-muted)]">
           {demoData.notice} Keep Simulated Dispatch labels honest when judging.
         </p>

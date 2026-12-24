@@ -50,7 +50,7 @@ export function ElderlyLiteMode({
           className="btn-primary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-base font-semibold disabled:opacity-60 sm:gap-4 sm:px-6 sm:text-lg"
         >
           <MessageSquareWarning className="h-7 w-7 shrink-0" aria-hidden="true" />
-          <span>
+          <span className="min-w-0">
             <span className="block leading-tight">Raise Issue (Awaaz)</span>
             <span className="block text-sm font-normal opacity-95">
               {isLiveConfigured && walletAddress

@@ -113,7 +113,7 @@ export function StatusTimeline({
           </dt>
           <dd className="mt-0.5 block font-medium text-[var(--ink)] tabular-nums sm:mt-0 sm:inline-flex sm:items-center sm:gap-1.5">
             <Clock className="hidden h-4 w-4 text-[var(--amber)] sm:inline" aria-hidden="true" />
-            <span className="hidden sm:inline">Ticket Age:</span>
+            <span className="hidden sm:inline" aria-hidden="true">Ticket Age:</span>
             <strong className="font-mono text-xs sm:text-sm">{ageDisplay}</strong>
           </dd>
         </div>
@@ -125,7 +125,7 @@ export function StatusTimeline({
           </dt>
           <dd className="mt-0.5 block text-[var(--ink-muted)] tabular-nums sm:mt-0 sm:inline-flex sm:items-center sm:gap-1.5">
             <RotateCcw className="hidden h-4 w-4 sm:inline" aria-hidden="true" />
-            <span className="hidden sm:inline">Reopens:</span>
+            <span className="hidden sm:inline" aria-hidden="true">Reopens:</span>
             <span className="font-mono text-xs font-semibold text-[var(--ink)] sm:text-sm">
               {roundReopenCount} rd / {totalReopenCount} tot
             </span>
@@ -152,7 +152,7 @@ export function StatusTimeline({
                 : "text-[var(--ink-muted)]"
             }`}
           >
-            <span className="hidden sm:inline">{timeMetricLabel}: </span>
+            <span className="hidden sm:inline" aria-hidden="true">{timeMetricLabel}: </span>
             {timeMetricValue}
           </dd>
         </div>

@@ -68,6 +68,7 @@ export function App() {
     IS_CONTRACT_CONFIGURED ? "loading" : "idle",
   );
   const [rpcError, setRpcError] = useState("");
+  const [rpcRefreshTick, setRpcRefreshTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -103,14 +104,16 @@ export function App() {
   }, [selectedFlow1Id]);
 
   const refreshChainState = useCallback(
-    async (addrOverride?: string, focusTicketId?: bigint) => {
+    async (addrOverride?: string, focusTicketId?: bigint, manual = false) => {
       if (!IS_CONTRACT_CONFIGURED) {
         setRpcState("idle");
         return;
       }
+      if (manual) {
+        setRpcRefreshTick((n) => n + 1);
+      }
       const seq = ++refreshSeqRef.current;
       setRpcState("loading");
-      setRpcError("");
       try {
         const contract = getReadContract();
         const totalTickets = (await contract.ticketCount()) as bigint;
@@ -146,6 +149,7 @@ export function App() {
         if (activeAddr) {
           setPendingWithdrawalWei(pendingWei);
         }
+        setRpcError("");
         setRpcState("live");
       } catch (err) {
         if (seq !== refreshSeqRef.current) return;
@@ -176,6 +180,7 @@ export function App() {
         setSigner(null);
         setWalletChainId(null);
         setPendingWithdrawalWei(0n);
+        setStatusMessage("");
         return;
       }
       void refreshBrowserSigner(next)
@@ -190,6 +195,7 @@ export function App() {
               : `Chain ${refreshed.chainId}`,
           );
           if (refreshed.chainId !== SEPOLIA_CHAIN_ID) {
+            setStatusMessage("");
             setErrorMessage("Please switch your wallet to Ethereum Sepolia (chainId 11155111).");
           } else {
             setErrorMessage("");
@@ -199,6 +205,7 @@ export function App() {
         .catch(() => {
           setSigner(null);
           setWalletAddress("");
+          setStatusMessage("");
         });
     };
 
@@ -215,9 +222,11 @@ export function App() {
               : `Chain ${refreshed.chainId}`,
           );
           if (refreshed.chainId !== SEPOLIA_CHAIN_ID) {
+            setStatusMessage("");
             setErrorMessage("Wrong network detected. Switch MetaMask back to Ethereum Sepolia (11155111).");
           } else {
             setErrorMessage("");
+            setStatusMessage(`Connected ${shortAddress(refreshed.address)} on Sepolia.`);
           }
           void refreshChainState(refreshed.address);
         })
@@ -225,6 +234,7 @@ export function App() {
           setSigner(null);
           setWalletChainId(null);
           setChainLabel("Wrong network");
+          setStatusMessage("");
         });
     };
 
@@ -483,6 +493,7 @@ export function App() {
 
   const hasSyncedTickets = Object.keys(ticketsById).length > 0;
   const hasPendingWithdrawal = pendingWithdrawalWei > 0n;
+  const showRpcFallback = rpcState === "error" || (rpcState === "loading" && Boolean(rpcError));
   const friendlyRpcFallback = rpcError ? formatFriendlyRpcError(rpcError) : "";
 
   return (
@@ -523,12 +534,12 @@ export function App() {
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 font-medium ${
                 rpcState === "live"
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : rpcState === "error"
+                  : showRpcFallback
                     ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]"
                     : "border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--ink)]"
               }`}
             >
-              {rpcState === "error" ? (
+              {showRpcFallback ? (
                 <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -537,19 +548,21 @@ export function App() {
                 ? availableTicketIds.length > 0
                   ? "Sepolia live"
                   : "Sepolia live · Snapshot preview"
-                : rpcState === "loading"
-                  ? "Syncing Sepolia..."
-                  : rpcState === "error"
-                    ? hasSyncedTickets
+                : showRpcFallback
+                  ? rpcState === "loading"
+                    ? "Retrying Sepolia…"
+                    : hasSyncedTickets
                       ? "Offline · Last synced data"
                       : "Snapshot mode"
+                  : rpcState === "loading"
+                    ? "Syncing Sepolia..."
                     : "Demo snapshot"}
             </span>
 
             {IS_CONTRACT_CONFIGURED ? (
               <button
                 type="button"
-                onClick={() => void refreshChainState()}
+                onClick={() => void refreshChainState(undefined, undefined, true)}
                 disabled={busy || rpcState === "loading"}
                 className="btn-secondary inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-60"
               >
@@ -557,12 +570,12 @@ export function App() {
                   className={`h-3.5 w-3.5 shrink-0 ${rpcState === "loading" ? "animate-spin" : ""}`}
                   aria-hidden="true"
                 />
-                <span>{rpcState === "error" ? "Retry" : "Refresh"}</span>
+                <span>{showRpcFallback ? "Retry" : "Refresh"}</span>
               </button>
             ) : null}
           </div>
 
-          {rpcState === "error" ? (
+          {showRpcFallback ? (
             <div
               role="status"
               className="rounded-md border border-[var(--amber)] bg-[var(--amber-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)]"
@@ -607,7 +620,11 @@ export function App() {
               aria-label={`Pending Withdrawal ${formatEthAmount(pendingWithdrawalWei)} ETH. Withdraw`}
             >
               <span>Pending: {formatEthAmount(pendingWithdrawalWei)} ETH</span>
-              <span className="rounded bg-[var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-white">
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold text-white ${
+                  hasPendingWithdrawal ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+                }`}
+              >
                 Withdraw
               </span>
             </button>
@@ -636,10 +653,22 @@ export function App() {
           {errorMessage ? (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--danger)]"
+              className="flex flex-col gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--danger)] sm:flex-row sm:items-center sm:justify-between"
             >
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 break-words">{errorMessage}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{errorMessage}</span>
+              </div>
+              {isWrongNetwork ? (
+                <button
+                  type="button"
+                  onClick={() => void handleConnect()}
+                  disabled={busy}
+                  className="btn-secondary shrink-0 rounded-md px-3 text-xs font-semibold text-[var(--ink)] disabled:opacity-60"
+                >
+                  Switch to Sepolia
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -675,7 +704,7 @@ export function App() {
             <div
               role="tablist"
               aria-label="FixHua demo flows"
-              className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 snap-x snap-proximity"
+              className="no-scrollbar tab-scroller -mx-1.5 flex flex-nowrap gap-2 overflow-x-auto px-1.5 py-1.5 snap-x snap-proximity"
             >
               {TAB_ITEMS.map((tab, idx) => {
                 const selected = activeTab === tab.id;
@@ -771,6 +800,7 @@ export function App() {
                 walletReady={walletReady}
                 busy={busy}
                 lastTxHash={lastTxByFlow.proofVault}
+                refreshTick={rpcRefreshTick}
                 onStamp={handleStamp}
                 onCosign={handleCosign}
               />

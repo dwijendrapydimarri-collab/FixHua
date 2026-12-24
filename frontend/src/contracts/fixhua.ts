@@ -24,6 +24,7 @@ import {
   type RepairStateName,
   type TicketStatusName,
 } from "../lib/schemas";
+import { formatFriendlyRpcError } from "../lib/format";
 
 export const FIXHUA_INTERFACE = new Interface(FixHuaAbi);
 export const MAX_HASH_FILE_BYTES = 10 * 1024 * 1024; // 10 MB client-side guard
@@ -77,10 +78,19 @@ export function isValidBytes32(hex: string): boolean {
   return /^0x[a-fA-F0-9]{64}$/.test(hex.trim());
 }
 
+let cachedReadProviderKey = "";
+let cachedReadProvider: JsonRpcProvider | null = null;
+
 export function getReadProvider(): JsonRpcProvider {
-  return new JsonRpcProvider(SEPOLIA_RPC_URL, SEPOLIA_CHAIN_ID, {
-    staticNetwork: true,
-  });
+  const key = `${SEPOLIA_RPC_URL}|${SEPOLIA_CHAIN_ID}`;
+  if (!cachedReadProvider || cachedReadProviderKey !== key) {
+    cachedReadProvider?.destroy();
+    cachedReadProvider = new JsonRpcProvider(SEPOLIA_RPC_URL, SEPOLIA_CHAIN_ID, {
+      staticNetwork: true,
+    });
+    cachedReadProviderKey = key;
+  }
+  return cachedReadProvider;
 }
 
 export function getReadContract(): Contract {
@@ -396,7 +406,9 @@ export async function simulateStaffGhostClose(
     return {
       kind: decoded.isContractRevert ? "reverted" : "error",
       errorName: decoded.name,
-      message: decoded.message,
+      message: decoded.isContractRevert
+        ? decoded.message
+        : formatFriendlyRpcError(decoded.message),
     };
   }
 }

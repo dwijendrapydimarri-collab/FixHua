@@ -27,6 +27,7 @@ interface FlowProofVaultProps {
   walletReady: boolean;
   busy: boolean;
   lastTxHash: string;
+  refreshTick?: number;
   onStamp: (docHash: string) => Promise<void>;
   onCosign: (tenant: string, docHash: string) => Promise<void>;
 }
@@ -49,6 +50,7 @@ export function FlowProofVault({
   walletReady,
   busy,
   lastTxHash,
+  refreshTick = 0,
   onStamp,
   onCosign,
 }: FlowProofVaultProps) {
@@ -169,6 +171,7 @@ export function FlowProofVault({
     sample.defaultOwnerAddress,
     sample.defaultLandlordAddress,
     verifyNonce,
+    refreshTick,
   ]);
 
   async function handleFile(file: File | undefined) {
@@ -403,7 +406,7 @@ export function FlowProofVault({
             </div>
 
             {/* Progressive disclosure: raw hex owner & co-signer address fields */}
-            <details className="auditor-details overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg)]">
+            <details className="auditor-details rounded-md border border-[var(--border-strong)] bg-[var(--bg)]">
               <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
@@ -422,7 +425,7 @@ export function FlowProofVault({
                 />
               </summary>
 
-              <div className="grid gap-3 border-t border-[var(--border)] bg-[var(--surface)] p-3.5 sm:grid-cols-2">
+              <div className="grid gap-3 rounded-b-md border-t border-[var(--border)] bg-[var(--surface)] p-3.5 sm:grid-cols-2">
                 <div className="min-w-0">
                   <label htmlFor="vault-owner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
                     Tenant / Owner address

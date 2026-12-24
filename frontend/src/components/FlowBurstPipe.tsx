@@ -342,7 +342,7 @@ export function FlowBurstPipe({
               <details
                 open={auditorOpen}
                 onToggle={(e) => setAuditorOpen(e.currentTarget.open)}
-                className="auditor-details overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg)]"
+                className="auditor-details rounded-md border border-[var(--border-strong)] bg-[var(--bg)]"
               >
                 <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
@@ -362,7 +362,7 @@ export function FlowBurstPipe({
                   />
                 </summary>
 
-                <div className="space-y-4 border-t border-[var(--border)] bg-[var(--surface)] p-3.5">
+                <div className="space-y-4 rounded-b-md border-t border-[var(--border)] bg-[var(--surface)] p-3.5">
                   {/* 1. Ghost-Close check */}
                   <div className="space-y-2.5">
                     <div>
@@ -404,6 +404,11 @@ export function FlowBurstPipe({
                               : "Warning: call did not revert"}
                         </p>
                         <p className="mt-0.5 text-[var(--ink)]">{ghostCloseResult.message}</p>
+                        {ghostCloseResult.errorName === "TicketNotFound" ? (
+                          <p className="mt-1 text-[var(--ink-muted)]">
+                            Raise Ticket #1 first (or run seed-demo.ts) to test the <code>Unauthorized</code> revert against an existing ticket.
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
@@ -431,7 +436,7 @@ export function FlowBurstPipe({
                       <code className="break-words [overflow-wrap:anywhere]">
                         keccak256(abi.encodePacked(ticketId, secret))
                       </code>
-                      . Never reuse across rounds.
+                      . Booking always generates a fresh secret; edit here only to match a booked round when calling Start.
                     </p>
                     <input
                       id="flow1-qr-secret"
