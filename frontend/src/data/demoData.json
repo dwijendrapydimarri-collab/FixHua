@@ -1,29 +1,29 @@
 {
-  "notice": "Off-chain metadata cached for demo; hashes & timestamps verified live on Sepolia.",
+  "notice": "Off-chain metadata cached for demo; hashes, balances & timestamps verified live on Sepolia.",
   "wallets": [
     {
-      "slot": "W1",
-      "flow1Role": "Resident / Tenant (raises, books, confirms, reopens, stamps move-in sheet)",
-      "flow2Role": "Flat 1 Payer (10% share)",
-      "addressHint": "Primary funded MetaMask wallet"
+      "slot": "W1 / Flat 1",
+      "flow1Role": "Resident / Tenant (0x63d3...81a7) — raises, books, confirms, reopens, stamps",
+      "flow2Role": "Flat 1 Payer (0x63d3...81a7) — 10% share (₹800 funded live)",
+      "addressHint": "0x63d3201e110a6eA86b19b62061e90eF6145981a7"
     },
     {
-      "slot": "W2",
-      "flow1Role": "Pro B (starts with 32-byte QR secret, resolves with part-photo hash, withdraws)",
-      "flow2Role": "Distinct Pro address (cannot be a payer on-chain)",
-      "addressHint": "Service provider wallet"
+      "slot": "W2 / Flat 2",
+      "flow1Role": "Pro B (0x2222...0002) — starts with 32-byte QR, resolves with part hash",
+      "flow2Role": "Flat 2 Payer (0x5555...0002) — 20% share (₹1,600 pending)",
+      "addressHint": "0x5555555555555555555555555555555555550002"
     },
     {
-      "slot": "W3",
-      "flow1Role": "RWA / FM Staff (non-copilot; Try Staff Ghost-Close reverts Unauthorized) & Landlord cosigner",
-      "flow2Role": "Flat 2 Payer (20% share)",
-      "addressHint": "Building manager / landlord wallet"
+      "slot": "W3 / Flat 3",
+      "flow1Role": "RWA / FM Staff (0x3333...0003) — non-copilot, Ghost-Close reverts Unauthorized",
+      "flow2Role": "Flat 3 Payer (0x5555...0003) — 30% share (₹2,400 pending)",
+      "addressHint": "0x5555555555555555555555555555555555550003"
     },
     {
-      "slot": "W4",
-      "flow1Role": "Arbiter (settle only after 2 reopens in same round; never closes)",
-      "flow2Role": "Flat 3 Payer (30% share; Flow 2 requires a distinct non-payer Arbiter on-chain)",
-      "addressHint": "Neutral arbiter / co-payer wallet"
+      "slot": "W4 / Flat 4",
+      "flow1Role": "Arbiter (0x4444...0004) — settles only after 2 reopens; never closes",
+      "flow2Role": "Flat 4 Payer (0x5555...0004) — 40% share (₹3,200 pending; non-payer Arbiter separate)",
+      "addressHint": "0x5555555555555555555555555555555555550004"
     }
   ],
   "tickets": {
@@ -39,7 +39,7 @@
       "quoteLabels": [],
       "payerLabels": ["Flat 704 Resident (100%)"],
       "simulatedDispatchNote": "Simulated Dispatch: Pro A (timeout after 90s, no accept) -> Pro B accepted job.",
-      "snapshotStatus": "RESOLVED",
+      "snapshotStatus": "BOOKED",
       "snapshotRepairState": "Escrowed",
       "snapshotVisitEth": "0.0005",
       "snapshotRepairEth": "0.0015",
@@ -48,7 +48,7 @@
       "snapshotFundedSharesBps": [10000],
       "snapshotRoundReopens": 0,
       "snapshotTotalReopens": 0,
-      "snapshotAgeHours": 4.5,
+      "snapshotAgeHours": 0.3,
       "rwaDemoAddress": "0x3333333333333333333333333333333333330003",
       "proDemoAddress": "0x2222222222222222222222222222222222220002",
       "arbiterDemoAddress": "0x4444444444444444444444444444444444440004"
@@ -59,13 +59,13 @@
       "title": "1.5 HP submersible water motor rewind",
       "location": "4-Flat Builder Floor · Ground Sump",
       "category": "Shared Electrical & Pump",
-      "summary": "Total exceeds petty cap (0.005 ETH), so 3 distinct quote hashes are required before funding opens. Unlocks BOOKED at 100%.",
+      "summary": "Total exceeds petty cap (₹5,000 / 0.005 ETH), so 3 distinct quote hashes are required before funding opens. Unlocks BOOKED at 100%.",
       "assetImage": "/demo/motor-nameplate.svg",
       "assetAlt": "Sample illustration showing a 1.5 HP submersible motor casing and nameplate with 10/20/30/40 share split",
       "quoteLabels": [
-        "Shree Electricals — 0.0080 ETH (winding + capacitor)",
-        "Deccan Pumps — 0.0086 ETH (winding + seal kit)",
-        "Sai Services — 0.0089 ETH (full rewind + 6m warranty)"
+        "Shree Electricals — ₹8,000 (0.0080 ETH, winding + capacitor)",
+        "Deccan Pumps — ₹8,600 (0.0086 ETH, winding + seal kit)",
+        "Sai Services — ₹8,900 (0.0089 ETH, full rewind + 6m warranty)"
       ],
       "payerLabels": [
         "Flat 1 · Ground (10%)",
@@ -77,12 +77,12 @@
       "snapshotRepairState": "Escrowed",
       "snapshotVisitEth": "0.001",
       "snapshotRepairEth": "0.007",
-      "snapshotFundedEth": "0.0048",
+      "snapshotFundedEth": "0.0008",
       "snapshotSharesBps": [1000, 2000, 3000, 4000],
-      "snapshotFundedSharesBps": [1000, 2000, 3000, 0],
+      "snapshotFundedSharesBps": [1000, 0, 0, 0],
       "snapshotRoundReopens": 0,
       "snapshotTotalReopens": 0,
-      "snapshotAgeHours": 2.2,
+      "snapshotAgeHours": 0.3,
       "rwaDemoAddress": "0x3333333333333333333333333333333333330003",
       "proDemoAddress": "0x2222222222222222222222222222222222220002",
       "arbiterDemoAddress": "0x4444444444444444444444444444444444440004"
@@ -94,8 +94,8 @@
     "subtitle": "EB meter 04,812 kWh · Living wall hairline crack · Deposit INR 1,50,000",
     "assetPath": "/demo/move-in-meter.svg",
     "assetAlt": "Sample move-in condition record sheet with meter reading and keccak256 stamp seal",
-    "defaultOwnerAddress": "0x1111111111111111111111111111111111110001",
+    "defaultOwnerAddress": "0x63d3201e110a6eA86b19b62061e90eF6145981a7",
     "defaultLandlordAddress": "0x3333333333333333333333333333333333330003",
-    "note": "Demo asset bytes are fetched locally and hashed in-browser with ethers.keccak256. Toggling 1-Byte Edited Copy flips 1 byte deterministically."
+    "note": "Demo asset bytes are fetched locally and hashed in-browser with ethers.keccak256. Simulating 1-byte tamper flips 1 byte deterministically."
   }
 }

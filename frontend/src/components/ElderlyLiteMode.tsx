@@ -52,7 +52,7 @@ export function ElderlyLiteMode({
           3 bade buttons. Seedha kaam, zero ads.
         </h2>
         <p className="mt-2 text-base text-[var(--ink-muted)]">
-          Aapki shikayat tab tak khuli rehti hai jab tak aap khud <strong>Fix hua</strong> na bolein. Koi aur band nahi kar sakta.
+          <strong>Awaaz</strong> (raise or confirm), <strong>Hisaab</strong> (bills &amp; proof), aur <strong>Paisa</strong> (withdraw escrow). Koi aur aapki shikayat band nahi kar sakta.
         </p>
       </div>
 
@@ -67,11 +67,11 @@ export function ElderlyLiteMode({
             <MessageSquareWarning className="h-7 w-7" />
           </span>
           <span className="min-w-0">
-            <span className="block leading-tight">Awaaz · Raise Leak/Repair</span>
+            <span className="block leading-tight">Awaaz · Raise/Confirm</span>
             <span className="mt-0.5 block text-sm font-normal opacity-95">
               {isLiveConfigured && walletAddress
-                ? "Nayi shikayat Sepolia par kholein — age clock turant shuru."
-                : "Open Issue screen to connect wallet and raise complaint."}
+                ? "Nayi shikayat kholein ya resolved ticket par Fix hua confirm karein."
+                : "Open Issue screen to connect wallet, raise, or confirm Fix hua."}
             </span>
           </span>
         </button>

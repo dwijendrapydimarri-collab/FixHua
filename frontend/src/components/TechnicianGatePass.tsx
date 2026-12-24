@@ -62,7 +62,9 @@ export function TechnicianGatePass({
       : formatInrWithEthString(visitFeeEthFallback);
 
   const isUnlocked = status === "WORKING" || status === "RESOLVED" || status === "CLOSED";
-  const hasActiveDeadline = status === "BOOKED" && startDeadline > 0n;
+  const arrivalExpired =
+    status === "BOOKED" && startDeadline > 0n && nowMs / 1000 > Number(startDeadline);
+  const hasActiveDeadline = status === "BOOKED" && startDeadline > 0n && !arrivalExpired;
 
   async function handleCopyPayload() {
     try {
@@ -91,10 +93,18 @@ export function TechnicianGatePass({
           className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
             isUnlocked
               ? "border-[var(--accent)]/40 bg-[var(--surface)] text-[var(--accent)]"
-              : "border-[var(--amber)]/40 bg-[var(--amber-soft)] text-[var(--amber)]"
+              : arrivalExpired
+                ? "border-[var(--danger)]/45 bg-[var(--danger-soft)] text-[var(--danger)]"
+                : "border-[var(--amber)]/40 bg-[var(--amber-soft)] text-[var(--amber)]"
           }`}
         >
-          {isUnlocked ? "Scanned & Unlocked" : status === "BOOKED" ? "Ready to Scan" : "Pass Preview"}
+          {isUnlocked
+            ? "Scanned & Unlocked"
+            : arrivalExpired
+              ? "Arrival Window Passed · Refundable"
+              : status === "BOOKED"
+                ? "Ready to Scan"
+                : "Pass Preview"}
         </span>
       </div>
 
@@ -122,14 +132,20 @@ export function TechnicianGatePass({
           </div>
           <div className="min-w-0">
             <dt className="font-medium text-[var(--ink-muted)]">Arrival Timer</dt>
-            <dd className="mt-0.5 inline-flex items-center gap-1 font-mono font-semibold text-[var(--amber)]">
+            <dd
+              className={`mt-0.5 inline-flex items-center gap-1 font-mono font-semibold ${
+                arrivalExpired ? "text-[var(--danger)]" : "text-[var(--amber)]"
+              }`}
+            >
               <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {hasActiveDeadline
-                  ? formatCountdown(startDeadline, nowMs)
-                  : isUnlocked
-                    ? "Verified"
-                    : "Starts at BOOKED"}
+                {arrivalExpired
+                  ? "Expired"
+                  : hasActiveDeadline
+                    ? formatCountdown(startDeadline, nowMs)
+                    : isUnlocked
+                      ? "Verified"
+                      : "Starts at BOOKED"}
               </span>
             </dd>
           </div>
@@ -139,12 +155,21 @@ export function TechnicianGatePass({
           <RoleChip role="Pro B" address={proAddress} tone="accent" />
         </div>
 
-        <div className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--ink)]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-          <p>
-            <strong>Visit Fee Rule:</strong> {visitFeeLabel} unlocks only when Pro B scans this QR and submits <code>start()</code> on Sepolia.
-          </p>
-        </div>
+        {arrivalExpired ? (
+          <div
+            role="status"
+            className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3 py-2.5 text-xs font-medium text-[var(--danger)]"
+          >
+            Arrival window expired — Safety Refund unlocked. <code>start()</code> is disabled for this round.
+          </div>
+        ) : (
+          <div className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--ink)]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+            <p>
+              <strong>Visit Fee Rule:</strong> {visitFeeLabel} unlocks only when Pro B scans this QR and submits <code>start()</code> on Sepolia.
+            </p>
+          </div>
+        )}
 
         <button
           type="button"

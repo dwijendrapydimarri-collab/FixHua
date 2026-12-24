@@ -1,4 +1,5 @@
-import { Users, CheckCircle2, ArrowUpRight, FileCheck2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Users, CheckCircle2, ArrowUpRight, FileCheck2, Copy, Check } from "lucide-react";
 import { parseEther } from "ethers";
 import type { DemoTicketMeta, LiveTicket } from "../lib/schemas";
 import { StatusTimeline } from "./StatusTimeline";
@@ -38,6 +39,26 @@ export function FlowFloorSplit({
   onFundShare,
   onRefund,
 }: FlowFloorSplitProps) {
+  const [copiedQuoteIdx, setCopiedQuoteIdx] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopyQuoteHash(idx: number, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedQuoteIdx(idx);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedQuoteIdx(null), 1600);
+    } catch {
+      // Clipboard blocked in restricted browsers.
+    }
+  }
+
   const status = liveTicket?.status ?? meta.snapshotStatus;
   const repairState = liveTicket?.repairState ?? meta.snapshotRepairState;
   const raisedAt = liveTicket?.raisedAt ?? 0n;
@@ -276,23 +297,43 @@ export function FlowFloorSplit({
               Contract rejects missing or duplicate quote hashes whenever <code>visitFee + repairAmount &gt; pettyCap</code>.
             </p>
             <ol className="mt-3 space-y-2 text-xs">
-              {quotes.map((q, idx) => (
-                <li
-                  key={q.label}
-                  className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
-                >
-                  <p className="font-medium text-[var(--ink)]">
-                    Quote {idx + 1}: {q.label}
-                  </p>
-                  <p className="mt-0.5 break-words [overflow-wrap:anywhere] font-mono text-[var(--ink-muted)]">
-                    {liveTicket
-                      ? isZeroHash(q.hash)
-                        ? "Not submitted"
-                        : shortHash(q.hash)
-                      : q.hash}
-                  </p>
-                </li>
-              ))}
+              {quotes.map((q, idx) => {
+                const canCopy = Boolean(liveTicket && !isZeroHash(q.hash));
+                const isCopied = copiedQuoteIdx === idx;
+                return (
+                  <li
+                    key={q.label}
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--ink)]">
+                        Quote {idx + 1}: {q.label}
+                      </p>
+                      <p className="mt-0.5 break-words [overflow-wrap:anywhere] font-mono text-[var(--ink-muted)]">
+                        {liveTicket
+                          ? isZeroHash(q.hash)
+                            ? "Not submitted"
+                            : shortHash(q.hash)
+                          : q.hash}
+                      </p>
+                    </div>
+                    {canCopy ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyQuoteHash(idx, q.hash)}
+                        aria-label={`Copy full hash for Quote ${idx + 1}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                      >
+                        {isCopied ? (
+                          <Check className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </div>

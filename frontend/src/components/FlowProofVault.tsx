@@ -32,10 +32,12 @@ import { RoleChip } from "./RoleChip";
 interface FlowProofVaultProps {
   demoData: DemoData;
   isLiveConfigured: boolean;
+  walletAddress: string;
   walletReady: boolean;
   busy: boolean;
   lastTxHash: string;
   refreshTick?: number;
+  autoTamperTick?: number;
   onStamp: (docHash: string) => Promise<void>;
   onCosign: (tenant: string, docHash: string) => Promise<void>;
 }
@@ -77,14 +79,19 @@ function buildTamperCopy(bytes: Uint8Array): TamperDiff {
 export function FlowProofVault({
   demoData,
   isLiveConfigured,
+  walletAddress,
   walletReady,
   busy,
   lastTxHash,
   refreshTick = 0,
+  autoTamperTick = 0,
   onStamp,
   onCosign,
 }: FlowProofVaultProps) {
   const sample = demoData.vaultSample;
+  const defaultLookupOwner = isValidAddress(sample.defaultOwnerAddress)
+    ? sample.defaultOwnerAddress
+    : walletAddress || sample.defaultOwnerAddress;
   const [loadedLabel, setLoadedLabel] = useState(sample.title);
   const [loadedIsImage, setLoadedIsImage] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string>(sample.assetPath);
@@ -93,13 +100,14 @@ export function FlowProofVault({
   const [originalHash, setOriginalHash] = useState("");
   const [tamperDiff, setTamperDiff] = useState<TamperDiff | null>(null);
   const [fileError, setFileError] = useState("");
-  const [ownerInput, setOwnerInput] = useState<string>(sample.defaultOwnerAddress);
+  const [ownerInput, setOwnerInput] = useState<string>(defaultLookupOwner);
   const [cosignerInput, setCosignerInput] = useState<string>(sample.defaultLandlordAddress);
   const [verifyNonce, setVerifyNonce] = useState(0);
   const [verifyState, setVerifyState] = useState<VerifyPairState>({ status: "idle" });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hasCustomUploadRef = useRef(false);
+  const lastTamperTickRef = useRef(0);
 
   // Clean up object URLs so uploaded image previews never leak memory.
   useEffect(() => {
@@ -134,6 +142,34 @@ export function FlowProofVault({
     void loadBuiltInSample(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample.assetPath]);
+
+  // Allow Judge Quick-Verify strip to run the 1-byte tamper lab in 1 click.
+  useEffect(() => {
+    if (autoTamperTick === 0 || autoTamperTick === lastTamperTickRef.current) return;
+    lastTamperTickRef.current = autoTamperTick;
+    if (loadedBytes) {
+      setTamperDiff(buildTamperCopy(loadedBytes));
+      return;
+    }
+    void fetch(sample.assetPath)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buf) => {
+        const bytes = new Uint8Array(buf);
+        setLoadedBytes(bytes);
+        setOriginalHash(hashBytes(bytes));
+        setLoadedLabel("move-in-meter.svg (Sample Move-In Photo)");
+        setLoadedIsImage(true);
+        setIsObjectUrl(false);
+        setPreviewUrl(sample.assetPath);
+        setTamperDiff(buildTamperCopy(bytes));
+      })
+      .catch(() => {
+        setFileError("Could not load built-in move-in sample.");
+      });
+  }, [autoTamperTick, loadedBytes, sample.assetPath]);
 
   // Verify original hash (and tampered hash if simulated) live on Sepolia.
   useEffect(() => {
@@ -284,9 +320,18 @@ export function FlowProofVault({
       </div>
 
       {/* Role Chips */}
-      <div className="flex flex-wrap gap-2" aria-label="Vault addresses">
+      <div className="flex flex-wrap items-center gap-2" aria-label="Vault addresses">
         <RoleChip role="Tenant" address={ownerInput} tone="default" />
         <RoleChip role="Landlord" address={cosignerInput} tone="accent" />
+        {walletAddress && walletAddress.toLowerCase() !== ownerInput.toLowerCase() ? (
+          <button
+            type="button"
+            onClick={() => setOwnerInput(walletAddress)}
+            className="inline-flex min-h-[36px] items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+          >
+            Check my connected wallet
+          </button>
+        ) : null}
       </div>
 
       {/* 1-Tap Controls */}

@@ -15,7 +15,9 @@ import { parseEther } from "ethers";
 import type { DemoTicketMeta, LiveTicket } from "../lib/schemas";
 import { StatusTimeline } from "./StatusTimeline";
 import { TechnicianGatePass } from "./TechnicianGatePass";
+import { MistriPassport } from "./MistriPassport";
 import { RoleChip } from "./RoleChip";
+import type { ProPassportStats } from "../contracts/ledger";
 import {
   formatInrWithEth,
   formatInrWithEthString,
@@ -51,6 +53,8 @@ interface FlowBurstPipeProps {
   onClaim: (ticketId: bigint) => Promise<void>;
   onSettle: (ticketId: bigint, proShareBps: bigint) => Promise<void>;
   ghostCloseResult: GhostCloseResult | null;
+  proPassport: ProPassportStats;
+  ledgerLoading: boolean;
 }
 
 export function FlowBurstPipe({
@@ -78,6 +82,8 @@ export function FlowBurstPipe({
   onClaim,
   onSettle,
   ghostCloseResult,
+  proPassport,
+  ledgerLoading,
 }: FlowBurstPipeProps) {
   const [proInput, setProInput] = useState(meta.proDemoAddress);
   const [arbiterInput, setArbiterInput] = useState(meta.arbiterDemoAddress);
@@ -140,6 +146,27 @@ export function FlowBurstPipe({
   const bookingInputsValid = isValidAddress(proInput) && isValidAddress(arbiterInput);
   const qrValid = isValidBytes32(activeQrSecret);
   const reopenValid = reopenNote.trim().length > 0;
+
+  const arrivalExpired =
+    Boolean(liveTicket) &&
+    status === "BOOKED" &&
+    (liveTicket?.startDeadline ?? 0n) > 0n &&
+    nowMs / 1000 > Number(liveTicket?.startDeadline ?? 0n);
+
+  const canRefundStatus =
+    Boolean(liveTicket) &&
+    (liveTicket?.status === "FUNDING" ||
+      liveTicket?.status === "BOOKED" ||
+      liveTicket?.status === "WORKING");
+
+  const startDisabled =
+    !canSendLive ||
+    !liveTicket ||
+    liveTicket.status !== "BOOKED" ||
+    !qrValid ||
+    arrivalExpired;
+
+  const showReopenInputInPrimary = status === "RESOLVED" || status === "CLOSED";
 
   return (
     <div className="space-y-4">
@@ -246,118 +273,214 @@ export function FlowBurstPipe({
             <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--ink)]">
-                  Resident Actions (Hisaab &amp; Closure)
+                  Next Action ({status})
                 </h3>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                   Only the resident (or assigned co-pilot) can mark <code>CLOSED</code>. Staff, RWA, pro, arbiter, and timers cannot close a ticket.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => void onRaise()}
-                  disabled={!canSendLive}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                >
-                  <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Raise New Ticket</span>
-                </button>
+              {/* Stage-aware primary actions: strictly 1-2 valid actions for the current ticket state */}
+              <div className="space-y-3">
+                {showReopenInputInPrimary ? (
+                  <div>
+                    <label htmlFor="flow1-reopen-reason" className="block text-xs font-medium text-[var(--ink-muted)]">
+                      Resident &ldquo;Nahi hua&rdquo; reason (hashed on-chain)
+                    </label>
+                    <input
+                      id="flow1-reopen-reason"
+                      type="text"
+                      value={reopenNote}
+                      onChange={(e) => setReopenNote(e.target.value)}
+                      className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[var(--ink)]"
+                    />
+                  </div>
+                ) : null}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    void onBook(
-                      proInput.trim(),
-                      arbiterInput.trim(),
-                      parseEther("0.0005"),
-                      parseEther("0.0015"),
-                    )
-                  }
-                  disabled={!canSendLive || !liveTicket || liveTicket.status !== "OPEN" || !bookingInputsValid}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                >
-                  <span>Book Pro B (₹2,000)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void onStart(activeTicketId, activeQrSecret.trim())}
-                  disabled={!canSendLive || !liveTicket || liveTicket.status !== "BOOKED" || !qrValid}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                >
-                  <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Start with QR Secret</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    void onResolve(
-                      activeTicketId,
-                      hashText(`fixhua-part-photo-ticket-${activeTicketId.toString()}-round-${bookingRound.toString()}`),
-                    )
-                  }
-                  disabled={!canSendLive || !liveTicket || liveTicket.status !== "WORKING"}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                >
-                  <span>Resolve (Part Photo Hash)</span>
-                </button>
-              </div>
-
-              <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
-                <label htmlFor="flow1-reopen-reason" className="block text-xs font-medium text-[var(--ink-muted)]">
-                  Resident &ldquo;Nahi hua&rdquo; reason (hashed on-chain)
-                </label>
-                <input
-                  id="flow1-reopen-reason"
-                  type="text"
-                  value={reopenNote}
-                  onChange={(e) => setReopenNote(e.target.value)}
-                  className="field-input w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[var(--ink)]"
-                />
                 <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => void onConfirm(activeTicketId)}
-                    disabled={!canSendLive || !liveTicket || liveTicket.status !== "RESOLVED"}
-                    className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Fix hua (Confirm &amp; Pay)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onReopen(activeTicketId, hashText(reopenNote.trim()))}
-                    disabled={
-                      !canSendLive ||
-                      !liveTicket ||
-                      !reopenValid ||
-                      (liveTicket.status !== "RESOLVED" && liveTicket.status !== "CLOSED")
-                    }
-                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                  >
-                    <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Nahi hua (Reopen)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onRefund(activeTicketId)}
-                    disabled={
-                      !canSendLive ||
-                      !liveTicket ||
-                      (liveTicket.status !== "FUNDING" &&
-                        liveTicket.status !== "BOOKED" &&
-                        liveTicket.status !== "WORKING")
-                    }
-                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
-                  >
-                    <span>Safety Refund</span>
-                  </button>
+                  {status === "OPEN" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onBook(
+                            proInput.trim(),
+                            arbiterInput.trim(),
+                            parseEther("0.0005"),
+                            parseEther("0.0015"),
+                          )
+                        }
+                        disabled={!canSendLive || !liveTicket || !bookingInputsValid}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Book Pro B (₹2,000)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRaise()}
+                        disabled={!canSendLive}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Raise New Ticket</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "FUNDING" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void onRefund(activeTicketId)}
+                        disabled={!canSendLive || !canRefundStatus}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Safety Refund</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRaise()}
+                        disabled={!canSendLive}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Raise New Ticket</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "BOOKED" && arrivalExpired ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void onRefund(activeTicketId)}
+                        disabled={!canSendLive || !canRefundStatus}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Safety Refund</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRaise()}
+                        disabled={!canSendLive}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Raise New Ticket</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "BOOKED" && !arrivalExpired ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void onStart(activeTicketId, activeQrSecret.trim())}
+                        disabled={startDisabled}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Start with QR Secret</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRaise()}
+                        disabled={!canSendLive}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Raise New Ticket</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "WORKING" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onResolve(
+                            activeTicketId,
+                            hashText(
+                              `fixhua-part-photo-ticket-${activeTicketId.toString()}-round-${bookingRound.toString()}`,
+                            ),
+                          )
+                        }
+                        disabled={!canSendLive || !liveTicket}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Resolve (Part Photo Hash)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRefund(activeTicketId)}
+                        disabled={!canSendLive || !canRefundStatus}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Safety Refund</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "RESOLVED" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void onConfirm(activeTicketId)}
+                        disabled={!canSendLive || !liveTicket}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Fix hua (Confirm &amp; Pay)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onReopen(activeTicketId, hashText(reopenNote.trim()))}
+                        disabled={!canSendLive || !liveTicket || !reopenValid}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Nahi hua (Reopen)</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {status === "CLOSED" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void onReopen(activeTicketId, hashText(reopenNote.trim()))}
+                        disabled={!canSendLive || !liveTicket || !reopenValid}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Nahi hua (Reopen)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRaise()}
+                        disabled={!canSendLive}
+                        className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      >
+                        <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Raise New Ticket</span>
+                      </button>
+                    </>
+                  ) : null}
                 </div>
+
+                {arrivalExpired ? (
+                  <p className="rounded-xl border border-[var(--amber)]/45 bg-[var(--amber-soft)] px-3 py-2 text-xs text-[var(--ink)]">
+                    <strong>Arrival window expired — Safety Refund unlocked.</strong> Connect the payer wallet to refund full escrow back to <code>OPEN</code>, or open <strong>Demo / Auditor Controls</strong> to inspect inactive lifecycle actions.
+                  </p>
+                ) : !walletReady ? (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Connect a Sepolia wallet above to sign live actions, or open <strong>Demo / Auditor Controls</strong> to run read-only Ghost-Close proof without a wallet.
+                  </p>
+                ) : null}
               </div>
 
-              {/* Progressive disclosure: Ghost-Close, raw hex addresses, QR secret generator & arbiter/claim actions */}
+              {/* Progressive disclosure: Ghost-Close, inactive lifecycle buttons, raw hex addresses, QR secret generator & arbiter/claim actions */}
               <details
                 open={auditorOpen}
                 onToggle={(e) => setAuditorOpen(e.currentTarget.open)}
@@ -371,7 +494,7 @@ export function FlowBurstPipe({
                         Demo / Auditor Controls
                       </span>
                       <span className="block text-[11px] text-[var(--ink-muted)]">
-                        Ghost-Close test, QR secret, wallet hex fields &amp; arbiter settle
+                        Ghost-Close test, other lifecycle buttons, QR secret &amp; hex fields
                       </span>
                     </div>
                   </div>
@@ -431,6 +554,86 @@ export function FlowBurstPipe({
                     ) : null}
                   </div>
 
+                  {/* Inactive / other lifecycle buttons grouped here so primary area stays focused */}
+                  <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                    <p className="text-xs font-semibold text-[var(--ink)]">
+                      All Lifecycle Actions (stage-gated on-chain)
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onBook(
+                            proInput.trim(),
+                            arbiterInput.trim(),
+                            parseEther("0.0005"),
+                            parseEther("0.0015"),
+                          )
+                        }
+                        disabled={!canSendLive || !liveTicket || liveTicket.status !== "OPEN" || !bookingInputsValid}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Book Pro B (₹2,000)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void onStart(activeTicketId, activeQrSecret.trim())}
+                        disabled={startDisabled}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Start with QR Secret</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onResolve(
+                            activeTicketId,
+                            hashText(
+                              `fixhua-part-photo-ticket-${activeTicketId.toString()}-round-${bookingRound.toString()}`,
+                            ),
+                          )
+                        }
+                        disabled={!canSendLive || !liveTicket || liveTicket.status !== "WORKING"}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <span>Resolve (Part Photo Hash)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void onConfirm(activeTicketId)}
+                        disabled={!canSendLive || !liveTicket || liveTicket.status !== "RESOLVED"}
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Fix hua (Confirm)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void onReopen(activeTicketId, hashText(reopenNote.trim()))}
+                        disabled={
+                          !canSendLive ||
+                          !liveTicket ||
+                          !reopenValid ||
+                          (liveTicket.status !== "RESOLVED" && liveTicket.status !== "CLOSED")
+                        }
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Nahi hua (Reopen)</span>
+                      </button>
+                    </div>
+                    {arrivalExpired ? (
+                      <p className="text-[11px] font-medium text-[var(--danger)]">
+                        Arrival window expired — Safety Refund unlocked. Start with QR Secret is disabled.
+                      </p>
+                    ) : null}
+                  </div>
+
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <label
@@ -471,7 +674,8 @@ export function FlowBurstPipe({
                     ) : null}
                   </div>
 
-                  <div className="grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2">
+                  {/* Single-column grid so 42-char hex wallet addresses never clip */}
+                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] pt-3">
                     <div className="min-w-0">
                       <label htmlFor="flow1-pro-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
                         Pro B wallet (for new booking)
@@ -497,7 +701,7 @@ export function FlowBurstPipe({
                       />
                     </div>
                     {!bookingInputsValid ? (
-                      <p className="text-xs font-medium text-[var(--danger)] sm:col-span-2">
+                      <p className="text-xs font-medium text-[var(--danger)]">
                         Enter valid 20-byte Ethereum addresses for Pro B and Arbiter.
                       </p>
                     ) : null}
@@ -576,6 +780,8 @@ export function FlowBurstPipe({
               activeQrSecret={activeQrSecret}
               nowMs={nowMs}
             />
+
+            <MistriPassport stats={proPassport} loading={ledgerLoading} />
 
             <div className="space-y-2">
               <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-warm)]">

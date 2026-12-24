@@ -150,12 +150,17 @@ export function FlowLedger({
             </dd>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-            <dt className="text-xs font-medium text-[var(--ink-muted)]">Total Escrow Volume</dt>
+            <dt className="text-xs font-medium text-[var(--ink-muted)]">Actual Escrowed On-Chain</dt>
             <dd className="mt-1 font-mono text-lg font-semibold leading-tight text-[var(--accent)] tabular-nums">
-              {snapshot ? formatInrFromWei(snapshot.totalEscrowVolumeWei) : "—"}
+              {snapshot ? formatInrFromWei(snapshot.actualEscrowedWei) : "—"}
               <span className="mt-0.5 block text-[11px] font-medium text-[var(--ink-muted)]">
-                {snapshot ? `${formatEthAmount(snapshot.totalEscrowVolumeWei)} ETH` : ""}
+                {snapshot ? `${formatEthAmount(snapshot.actualEscrowedWei)} ETH` : ""}
               </span>
+              {snapshot ? (
+                <span className="mt-1 block font-sans text-[11px] font-normal text-[var(--ink-muted)]">
+                  {formatInrFromWei(snapshot.bookedTargetWei)} ({formatEthAmount(snapshot.bookedTargetWei)} ETH) booked target
+                </span>
+              ) : null}
             </dd>
           </div>
         </dl>

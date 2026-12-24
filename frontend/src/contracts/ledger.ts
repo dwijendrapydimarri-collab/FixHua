@@ -30,6 +30,16 @@ export interface LedgerEventRow {
   tone: "accent" | "amber" | "danger" | "default";
 }
 
+export interface ProPassportStats {
+  address: string;
+  jobsBooked: number;
+  qrStarts: number;
+  resolved: number;
+  confirmed: number;
+  reopens: number;
+  claimsOrSettlements: number;
+}
+
 export interface SocietyLedgerSnapshot {
   latestBlock: number;
   fromBlock: number;
@@ -38,7 +48,10 @@ export interface SocietyLedgerSnapshot {
   activeUnresolved: number;
   reopenedCount: number;
   closedCount: number;
-  totalEscrowVolumeWei: bigint;
+  /** Actual ETH deposited into escrow on-chain (single-payer BOOKED + FUNDING TicketFunded events). */
+  actualEscrowedWei: bigint;
+  /** Sum of visitFee + repairAmount targets across booked rounds (includes unfunded shares). */
+  bookedTargetWei: bigint;
   proofStampsCount: number;
   events: LedgerEventRow[];
 }
@@ -93,12 +106,19 @@ async function fetchRawLogsChunked(
 function summarizeParsedEvent(
   log: Log,
   timestampSec: number,
-): { row: LedgerEventRow | null; bookedVolumeWei: bigint; isStamp: boolean } {
+): {
+  row: LedgerEventRow | null;
+  bookedTargetWei: bigint;
+  actualDepositedWei: bigint;
+  isStamp: boolean;
+} {
   const parsed = FIXHUA_INTERFACE.parseLog({
     topics: Array.from(log.topics),
     data: log.data,
   });
-  if (!parsed) return { row: null, bookedVolumeWei: 0n, isStamp: false };
+  if (!parsed) {
+    return { row: null, bookedTargetWei: 0n, actualDepositedWei: 0n, isStamp: false };
+  }
 
   const base = {
     id: `${log.transactionHash}-${log.index}`,
@@ -121,7 +141,8 @@ function summarizeParsedEvent(
           ticketId: String(parsed.args.id),
           tone: "default",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     case "TicketBooked": {
@@ -129,18 +150,22 @@ function summarizeParsedEvent(
       const repair = parsed.args.repairAmount as bigint;
       const total = visit + repair;
       const statusIdx = Number(parsed.args.status);
+      // Status.BOOKED (2) means single payer deposited exact total inside book().
+      // Status.FUNDING (1) means 0 ETH deposited yet; actual deposits arrive via TicketFunded.
+      const depositedHere = statusIdx === 2 ? total : 0n;
       return {
         row: {
           ...base,
-          label: "Pro Booked",
-          detail: `Ticket #${String(parsed.args.id)} · ${formatInrWithEth(total)} · ${TicketStatusNames[statusIdx] ?? "FUNDING"}`,
+          label: statusIdx === 2 ? "Pro Booked (Funded)" : "Pro Booked (Awaiting Split)",
+          detail: `Ticket #${String(parsed.args.id)} · ${formatInrWithEth(total)} target · ${TicketStatusNames[statusIdx] ?? "FUNDING"}`,
           actor: String(parsed.args.pro),
           actorRole: "Pro",
           ticketId: String(parsed.args.id),
-          amountWei: total,
+          amountWei: depositedHere,
           tone: "accent",
         },
-        bookedVolumeWei: total,
+        bookedTargetWei: total,
+        actualDepositedWei: depositedHere,
         isStamp: false,
       };
     }
@@ -158,7 +183,8 @@ function summarizeParsedEvent(
           amountWei: amt,
           tone: unlocked ? "accent" : "default",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: amt,
         isStamp: false,
       };
     }
@@ -175,7 +201,8 @@ function summarizeParsedEvent(
           amountWei: visit,
           tone: "accent",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -190,7 +217,8 @@ function summarizeParsedEvent(
           ticketId: String(parsed.args.id),
           tone: "amber",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     case "TicketConfirmed": {
@@ -209,7 +237,8 @@ function summarizeParsedEvent(
           amountWei: credit,
           tone: "accent",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -224,7 +253,8 @@ function summarizeParsedEvent(
           ticketId: String(parsed.args.id),
           tone: "danger",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     case "TicketRefunded": {
@@ -240,7 +270,8 @@ function summarizeParsedEvent(
           amountWei: refunded,
           tone: "amber",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -257,7 +288,8 @@ function summarizeParsedEvent(
           amountWei: amt,
           tone: "amber",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -275,7 +307,8 @@ function summarizeParsedEvent(
           amountWei: proAmt + poolAmt,
           tone: "amber",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -291,7 +324,8 @@ function summarizeParsedEvent(
           amountWei: amt,
           tone: "accent",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     }
@@ -305,7 +339,8 @@ function summarizeParsedEvent(
           actorRole: "Tenant",
           tone: "accent",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: true,
       };
     case "DocumentCosigned":
@@ -318,11 +353,12 @@ function summarizeParsedEvent(
           actorRole: "Landlord",
           tone: "accent",
         },
-        bookedVolumeWei: 0n,
+        bookedTargetWei: 0n,
+        actualDepositedWei: 0n,
         isStamp: false,
       };
     default:
-      return { row: null, bookedVolumeWei: 0n, isStamp: false };
+      return { row: null, bookedTargetWei: 0n, actualDepositedWei: 0n, isStamp: false };
   }
 }
 
@@ -344,7 +380,6 @@ export async function fetchSocietyLedger(
 
   const rawLogsResult = await fetchRawLogsChunked(fromBlock, latestBlock);
 
-  // Fetch block timestamps in parallel (deduped by block number, capped to latest 25 blocks).
   const uniqueBlocks = Array.from(new Set(rawLogsResult.logs.map((l) => l.blockNumber)))
     .sort((a, b) => b - a)
     .slice(0, 25);
@@ -361,17 +396,17 @@ export async function fetchSocietyLedger(
   );
 
   const events: LedgerEventRow[] = [];
-  let bookedVolumeWei = 0n;
+  let bookedTargetWei = 0n;
+  let actualEscrowedWei = 0n;
   let proofStampsCount = 0;
 
   for (const log of rawLogsResult.logs) {
     try {
-      const { row, bookedVolumeWei: vol, isStamp } = summarizeParsedEvent(
-        log,
-        blockTsMap.get(log.blockNumber) ?? 0,
-      );
+      const { row, bookedTargetWei: target, actualDepositedWei: dep, isStamp } =
+        summarizeParsedEvent(log, blockTsMap.get(log.blockNumber) ?? 0);
       if (row) events.push(row);
-      bookedVolumeWei += vol;
+      bookedTargetWei += target;
+      actualEscrowedWei += dep;
       if (isStamp) proofStampsCount += 1;
     } catch {
       // Skip unrelated/unparseable logs cleanly.
@@ -394,17 +429,22 @@ export async function fetchSocietyLedger(
   let activeUnresolved = 0;
   let reopenedCount = 0;
   let closedCount = 0;
-  let currentRoundEscrowSum = 0n;
+  let ticketFundedSum = 0n;
+  let ticketTargetSum = 0n;
 
   for (const t of tickets) {
     if (t.status === "CLOSED") closedCount += 1;
     else activeUnresolved += 1;
     reopenedCount += t.totalReopenCount;
-    currentRoundEscrowSum += t.visitFee + t.repairAmount;
+    ticketFundedSum += t.fundedAmount;
+    ticketTargetSum += t.visitFee + t.repairAmount;
   }
 
-  const totalEscrowVolumeWei =
-    bookedVolumeWei >= currentRoundEscrowSum ? bookedVolumeWei : currentRoundEscrowSum;
+  // Fallback to live ticket state sums if event window truncated older logs.
+  const finalActualEscrowedWei =
+    actualEscrowedWei >= ticketFundedSum ? actualEscrowedWei : ticketFundedSum;
+  const finalBookedTargetWei =
+    bookedTargetWei >= ticketTargetSum ? bookedTargetWei : ticketTargetSum;
 
   return {
     latestBlock,
@@ -414,9 +454,63 @@ export async function fetchSocietyLedger(
     activeUnresolved,
     reopenedCount,
     closedCount,
-    totalEscrowVolumeWei,
+    actualEscrowedWei: finalActualEscrowedWei,
+    bookedTargetWei: finalBookedTargetWei,
     proofStampsCount,
     events,
+  };
+}
+
+export function deriveProPassport(
+  proAddress: string,
+  snapshot: SocietyLedgerSnapshot | null,
+  tickets: LiveTicket[],
+): ProPassportStats {
+  const norm = proAddress.toLowerCase();
+  const proTicketIds = new Set<string>();
+  let jobsBooked = 0;
+
+  for (const t of tickets) {
+    if (t.pro.toLowerCase() === norm) {
+      proTicketIds.add(t.id.toString());
+    }
+  }
+
+  let qrStarts = 0;
+  let resolved = 0;
+  let confirmed = 0;
+  let reopens = 0;
+  let claimsOrSettlements = 0;
+
+  for (const ev of snapshot?.events ?? []) {
+    if (ev.eventName === "TicketBooked" && ev.actor.toLowerCase() === norm) {
+      jobsBooked += 1;
+      if (ev.ticketId) proTicketIds.add(ev.ticketId);
+    } else if (ev.eventName === "TicketStarted" && ev.actor.toLowerCase() === norm) {
+      qrStarts += 1;
+    } else if (ev.eventName === "TicketResolved" && ev.actor.toLowerCase() === norm) {
+      resolved += 1;
+    } else if (ev.eventName === "TicketConfirmed" && ev.ticketId && proTicketIds.has(ev.ticketId)) {
+      confirmed += 1;
+    } else if (ev.eventName === "TicketReopened" && ev.ticketId && proTicketIds.has(ev.ticketId)) {
+      reopens += 1;
+    } else if (
+      (ev.eventName === "TicketClaimed" || ev.eventName === "TicketSettled") &&
+      ev.ticketId &&
+      proTicketIds.has(ev.ticketId)
+    ) {
+      claimsOrSettlements += 1;
+    }
+  }
+
+  return {
+    address: proAddress,
+    jobsBooked: Math.max(jobsBooked, proTicketIds.size),
+    qrStarts,
+    resolved,
+    confirmed,
+    reopens,
+    claimsOrSettlements,
   };
 }
 
@@ -428,7 +522,7 @@ export function buildWhatsAppDigest(snapshot: SocietyLedgerSnapshot): string {
             ? ` · ${formatShortIstDate(snapshot.events[0].timestampSec)}`
             : ""
         }`
-      : "Latest: 0 on-chain actions recorded yet (fresh Sepolia deploy).";
+      : "Latest: 0 on-chain actions recorded yet.";
 
   return [
     "*FixHua Weekly Society Hisaab* (Band nahi, fix hua)",
@@ -436,7 +530,8 @@ export function buildWhatsAppDigest(snapshot: SocietyLedgerSnapshot): string {
     `Total tickets raised: ${snapshot.totalTickets}`,
     `Active unresolved: ${snapshot.activeUnresolved}`,
     `Reopened (Nahi hua): ${snapshot.reopenedCount}`,
-    `Total escrow volume: ${formatInrWithEth(snapshot.totalEscrowVolumeWei)}`,
+    `Actual escrowed on-chain: ${formatInrWithEth(snapshot.actualEscrowedWei)}`,
+    `Booked target total: ${formatInrWithEth(snapshot.bookedTargetWei)}`,
     `Proof Vault stamps: ${snapshot.proofStampsCount}`,
     "",
     latestLine,

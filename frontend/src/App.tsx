@@ -36,8 +36,13 @@ import {
   type EthProviderWindow,
   type GhostCloseResult,
 } from "./contracts/fixhua";
-import { fetchSocietyLedger, type SocietyLedgerSnapshot } from "./contracts/ledger";
+import {
+  deriveProPassport,
+  fetchSocietyLedger,
+  type SocietyLedgerSnapshot,
+} from "./contracts/ledger";
 import { Header } from "./components/Header";
+import { JudgeQuickVerifyStrip } from "./components/JudgeQuickVerifyStrip";
 import { FlowBurstPipe } from "./components/FlowBurstPipe";
 import { FlowFloorSplit } from "./components/FlowFloorSplit";
 import { FlowProofVault } from "./components/FlowProofVault";
@@ -80,6 +85,8 @@ function renderNavIcon(id: TabId) {
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("burst-pipe");
   const [liteMode, setLiteMode] = useState(false);
+  const [showQuickVerify, setShowQuickVerify] = useState(true);
+  const [autoTamperTick, setAutoTamperTick] = useState(0);
   const [walletAddress, setWalletAddress] = useState("");
   const [signer, setSigner] = useState<Signer | null>(null);
   const [walletChainId, setWalletChainId] = useState<number | null>(null);
@@ -384,6 +391,17 @@ export function App() {
 
   const ticket1 = ticketsById[selectedFlow1Id.toString()] ?? null;
   const ticket2 = ticketsById["2"] ?? null;
+  const allLoadedTickets = Object.values(ticketsById);
+  const proBAddress =
+    ticket1?.pro && ticket1.pro !== "0x0000000000000000000000000000000000000000"
+      ? ticket1.pro
+      : demoData.tickets["1"].proDemoAddress;
+  const proBPassport = deriveProPassport(proBAddress, ledgerSnapshot, allLoadedTickets);
+
+  const toggleLiteMode = useCallback((next?: boolean) => {
+    setLiteMode((prev) => (typeof next === "boolean" ? next : !prev));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   const handleBook = useCallback(
     async (pro: string, arbiter: string, visitFeeWei: bigint, repairWei: bigint) => {
@@ -524,6 +542,28 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function handleQuickVerifyGhostClose() {
+    setLiteMode(false);
+    setActiveTab("burst-pipe");
+    const targetId = ticketsById["1"] ? 1n : selectedFlow1Id;
+    setSelectedFlow1Id(targetId);
+    void handleTryStaffGhostClose(targetId, demoData.tickets["1"].rwaDemoAddress);
+  }
+
+  function handleQuickVerifyTamperLab() {
+    setLiteMode(false);
+    setActiveTab("proof-vault");
+    setAutoTamperTick((n) => n + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleQuickVerifyLedger() {
+    setLiteMode(false);
+    setActiveTab("ledger");
+    void refreshLedger();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
     const count = TAB_ITEMS.length;
     let nextIdx = -1;
@@ -554,7 +594,7 @@ export function App() {
         rpcState={rpcState}
         isWrongNetwork={isWrongNetwork}
         liteMode={liteMode}
-        onToggleLiteMode={() => setLiteMode((v) => !v)}
+        onToggleLiteMode={() => toggleLiteMode()}
         onConnect={() => void handleConnect()}
         busy={busy || isWrongNetwork}
         chainLabel={chainLabel}
@@ -664,6 +704,16 @@ export function App() {
           ) : null}
         </section>
 
+        {showQuickVerify && !liteMode ? (
+          <JudgeQuickVerifyStrip
+            busy={busy}
+            onTestGhostClose={handleQuickVerifyGhostClose}
+            onRunTamperLab={handleQuickVerifyTamperLab}
+            onInspectLedger={handleQuickVerifyLedger}
+            onDismiss={() => setShowQuickVerify(false)}
+          />
+        ) : null}
+
         <div aria-live="polite" className="space-y-2 empty:hidden">
           {statusMessage ? (
             <div className="flex items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm text-[var(--ink)]">
@@ -700,17 +750,17 @@ export function App() {
             pendingWithdrawalWei={pendingWithdrawalWei}
             isLiveConfigured={IS_CONTRACT_CONFIGURED}
             busy={busy || isWrongNetwork}
-            onExit={() => setLiteMode(false)}
+            onExit={() => toggleLiteMode(false)}
             onRaiseIssue={async () => {
-              if (!walletReady || !IS_CONTRACT_CONFIGURED) {
-                setLiteMode(false);
+              if (!walletReady || !IS_CONTRACT_CONFIGURED || ticket1?.status === "RESOLVED") {
+                toggleLiteMode(false);
                 setActiveTab("burst-pipe");
                 return;
               }
               await handleRaise();
             }}
             onOpenProofBills={() => {
-              setLiteMode(false);
+              toggleLiteMode(false);
               setActiveTab("floor-split");
             }}
             onWithdrawOrConnect={async () => {
@@ -791,6 +841,8 @@ export function App() {
                 onClaim={handleClaim}
                 onSettle={handleSettle}
                 ghostCloseResult={ghostCloseResult}
+                proPassport={proBPassport}
+                ledgerLoading={ledgerLoading}
               />
             </div>
 
@@ -821,10 +873,12 @@ export function App() {
               <FlowProofVault
                 demoData={demoData}
                 isLiveConfigured={IS_CONTRACT_CONFIGURED}
+                walletAddress={walletAddress}
                 walletReady={walletReady}
                 busy={busy}
                 lastTxHash={lastTxByFlow.proofVault}
                 refreshTick={rpcRefreshTick}
+                autoTamperTick={autoTamperTick}
                 onStamp={handleStamp}
                 onCosign={handleCosign}
               />
@@ -859,7 +913,7 @@ export function App() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setLiteMode((v) => !v)}
+              onClick={() => toggleLiteMode()}
               className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[var(--ink)] underline underline-offset-4 hover:text-[var(--accent)]"
             >
               <Accessibility className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
