@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="Repaired PVC riser elbow joint sample proof image">
+  <rect width="640" height="360" fill="#ECE7DC"/>
+  <rect x="24" y="24" width="592" height="312" rx="4" fill="#F8F6F1" stroke="#CFC7B8" stroke-width="2"/>
+  <g stroke="#DDD5C6" stroke-width="1">
+    <line x1="24" y1="90" x2="616" y2="90"/>
+    <line x1="24" y1="180" x2="616" y2="180"/>
+    <line x1="24" y1="270" x2="616" y2="270"/>
+    <line x1="160" y1="24" x2="160" y2="336"/>
+    <line x1="320" y1="24" x2="320" y2="336"/>
+    <line x1="480" y1="24" x2="480" y2="336"/>
+  </g>
+  <!-- Replaced PVC pipe elbow schematic -->
+  <path d="M120 140 H280 Q320 140 320 180 V285" fill="none" stroke="#475569" stroke-width="46" stroke-linecap="butt"/>
+  <path d="M120 140 H280 Q320 140 320 180 V285" fill="none" stroke="#CBD5E1" stroke-width="34" stroke-linecap="butt"/>
+  <!-- Brass collar coupling -->
+  <rect x="210" y="112" width="38" height="56" rx="4" fill="#1F5E43" stroke="#143D2B" stroke-width="3"/>
+  <line x1="222" y1="114" x2="222" y2="166" stroke="#A7C4B5" stroke-width="2"/>
+  <line x1="236" y1="114" x2="236" y2="166" stroke="#A7C4B5" stroke-width="2"/>
+  <!-- Valve wheel indicator -->
+  <rect x="292" y="210" width="56" height="32" rx="4" fill="#1F5E43" stroke="#143D2B" stroke-width="3"/>
+  <circle cx="320" cy="226" r="6" fill="#F8F6F1"/>
+  <!-- Inspection callout -->
+  <circle cx="229" cy="140" r="44" fill="none" stroke="#1F5E43" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="48" y="62" font-family="IBM Plex Mono, monospace" font-size="14" fill="#18222F" font-weight="600">PART-ONLY PROOF · TOWER B RISER JOINT</text>
+  <text x="48" y="308" font-family="IBM Plex Mono, monospace" font-size="12" fill="#5A6472">Sample demo illustration · Replaced 32mm CPVC collar · No room video</text>
+  <rect x="424" y="42" width="170" height="28" rx="4" fill="#E3EFE8" stroke="#1F5E43" stroke-width="1.5"/>
+  <text x="440" y="61" font-family="IBM Plex Mono, monospace" font-size="12" fill="#1F5E43" font-weight="600">HASHABLE FIXTURE</text>
+</svg>

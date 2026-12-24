@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build & Hardhat outputs
+cache/
+artifacts/
+typechain-types/
+coverage/
+frontend/dist/
+
+# Environment & Secrets (NEVER commit real keys)
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+
+# Logs & OS noise
+*.log
+.DS_Store
+Thumbs.db
+
+# Vercel local metadata
+.vercel/
+frontend/.vercel/
+
+types/
+

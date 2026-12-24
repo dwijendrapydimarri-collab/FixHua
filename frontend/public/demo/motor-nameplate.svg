@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="Builder floor water pump motor nameplate sample proof image">
+  <rect width="640" height="360" fill="#ECE7DC"/>
+  <rect x="24" y="24" width="592" height="312" rx="4" fill="#F8F6F1" stroke="#CFC7B8" stroke-width="2"/>
+  <!-- Pump casing -->
+  <rect x="96" y="128" width="220" height="128" rx="12" fill="#334155" stroke="#18222F" stroke-width="3"/>
+  <line x1="128" y1="142" x2="128" y2="242" stroke="#64748B" stroke-width="4"/>
+  <line x1="154" y1="142" x2="154" y2="242" stroke="#64748B" stroke-width="4"/>
+  <line x1="180" y1="142" x2="180" y2="242" stroke="#64748B" stroke-width="4"/>
+  <line x1="206" y1="142" x2="206" y2="242" stroke="#64748B" stroke-width="4"/>
+  <circle cx="352" cy="192" r="56" fill="#475569" stroke="#18222F" stroke-width="3"/>
+  <circle cx="352" cy="192" r="24" fill="#CBD5E1" stroke="#18222F" stroke-width="2"/>
+  <!-- Nameplate panel -->
+  <rect x="430" y="116" width="160" height="148" rx="4" fill="#EFECE4" stroke="#9A6314" stroke-width="2"/>
+  <text x="444" y="144" font-family="IBM Plex Mono, monospace" font-size="11" fill="#9A6314" font-weight="600">NAMEPLATE SPEC</text>
+  <text x="444" y="170" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18222F">1.5 HP MONOBLOCK</text>
+  <text x="444" y="192" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18222F">SPLIT: 10/20/30/40</text>
+  <text x="444" y="214" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18222F">QUOTES: 3 DISTINCT</text>
+  <text x="444" y="240" font-family="IBM Plex Mono, monospace" font-size="11" fill="#5A6472">SERIAL: BF-04-M2</text>
+  <text x="48" y="62" font-family="IBM Plex Mono, monospace" font-size="14" fill="#18222F" font-weight="600">SHARED ASSET · 4-FLAT SUBMERSIBLE MOTOR</text>
+  <text x="48" y="308" font-family="IBM Plex Mono, monospace" font-size="12" fill="#5A6472">Sample demo illustration · Shared bill verified across Flats 1–4</text>
+</svg>

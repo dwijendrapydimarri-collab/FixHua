@@ -1,0 +1,101 @@
+{
+  "notice": "Off-chain metadata cached for demo; hashes & timestamps verified live on Sepolia.",
+  "wallets": [
+    {
+      "slot": "W1",
+      "flow1Role": "Resident / Tenant (raises, books, confirms, reopens, stamps move-in sheet)",
+      "flow2Role": "Flat 1 Payer (10% share)",
+      "addressHint": "Primary funded MetaMask wallet"
+    },
+    {
+      "slot": "W2",
+      "flow1Role": "Pro B (starts with 32-byte QR secret, resolves with part-photo hash, withdraws)",
+      "flow2Role": "Distinct Pro address (cannot be a payer on-chain)",
+      "addressHint": "Service provider wallet"
+    },
+    {
+      "slot": "W3",
+      "flow1Role": "RWA / FM Staff (non-copilot; Try Staff Ghost-Close reverts Unauthorized) & Landlord cosigner",
+      "flow2Role": "Flat 2 Payer (20% share)",
+      "addressHint": "Building manager / landlord wallet"
+    },
+    {
+      "slot": "W4",
+      "flow1Role": "Arbiter (settle only after 2 reopens in same round; never closes)",
+      "flow2Role": "Flat 3 Payer (30% share; Flow 2 requires a distinct non-payer Arbiter on-chain)",
+      "addressHint": "Neutral arbiter / co-payer wallet"
+    }
+  ],
+  "tickets": {
+    "1": {
+      "ticketId": "1",
+      "flow": "burst-pipe",
+      "title": "Tower B riser elbow leak — Flat 704",
+      "location": "Gated RWA · Tower B, 7th Floor Shaft",
+      "category": "Plumbing (Emergency)",
+      "summary": "Main CPVC elbow cracked behind kitchen wall. Visit fee paid on QR arrival; repair escrow held until resident says Fix hua.",
+      "assetImage": "/demo/pipe-burst-part.svg",
+      "assetAlt": "Sample illustration showing a replaced 32mm CPVC riser elbow joint and brass collar",
+      "quoteLabels": [],
+      "payerLabels": ["Flat 704 Resident (100%)"],
+      "simulatedDispatchNote": "Simulated Dispatch: Pro A (timeout after 90s, no accept) -> Pro B accepted job.",
+      "snapshotStatus": "RESOLVED",
+      "snapshotRepairState": "Escrowed",
+      "snapshotVisitEth": "0.0005",
+      "snapshotRepairEth": "0.0015",
+      "snapshotFundedEth": "0.002",
+      "snapshotSharesBps": [10000],
+      "snapshotFundedSharesBps": [10000],
+      "snapshotRoundReopens": 0,
+      "snapshotTotalReopens": 0,
+      "snapshotAgeHours": 4.5,
+      "rwaDemoAddress": "0x3333333333333333333333333333333333330003",
+      "proDemoAddress": "0x2222222222222222222222222222222222220002",
+      "arbiterDemoAddress": "0x4444444444444444444444444444444444440004"
+    },
+    "2": {
+      "ticketId": "2",
+      "flow": "floor-split",
+      "title": "1.5 HP submersible water motor rewind",
+      "location": "4-Flat Builder Floor · Ground Sump",
+      "category": "Shared Electrical & Pump",
+      "summary": "Total exceeds petty cap (0.005 ETH), so 3 distinct quote hashes are required before funding opens. Unlocks BOOKED at 100%.",
+      "assetImage": "/demo/motor-nameplate.svg",
+      "assetAlt": "Sample illustration showing a 1.5 HP submersible motor casing and nameplate with 10/20/30/40 share split",
+      "quoteLabels": [
+        "Shree Electricals — 0.0080 ETH (winding + capacitor)",
+        "Deccan Pumps — 0.0086 ETH (winding + seal kit)",
+        "Sai Services — 0.0089 ETH (full rewind + 6m warranty)"
+      ],
+      "payerLabels": [
+        "Flat 1 · Ground (10%)",
+        "Flat 2 · First (20%)",
+        "Flat 3 · Second (30%)",
+        "Flat 4 · Third (40%)"
+      ],
+      "snapshotStatus": "FUNDING",
+      "snapshotRepairState": "Escrowed",
+      "snapshotVisitEth": "0.001",
+      "snapshotRepairEth": "0.007",
+      "snapshotFundedEth": "0.0048",
+      "snapshotSharesBps": [1000, 2000, 3000, 4000],
+      "snapshotFundedSharesBps": [1000, 2000, 3000, 0],
+      "snapshotRoundReopens": 0,
+      "snapshotTotalReopens": 0,
+      "snapshotAgeHours": 2.2,
+      "rwaDemoAddress": "0x3333333333333333333333333333333333330003",
+      "proDemoAddress": "0x2222222222222222222222222222222222220002",
+      "arbiterDemoAddress": "0x4444444444444444444444444444444444440004"
+    }
+  },
+  "vaultSample": {
+    "id": "move-in-302",
+    "title": "Move-in condition sheet — Flat 302",
+    "subtitle": "EB meter 04,812 kWh · Living wall hairline crack · Deposit INR 1,50,000",
+    "assetPath": "/demo/move-in-meter.svg",
+    "assetAlt": "Sample move-in condition record sheet with meter reading and keccak256 stamp seal",
+    "defaultOwnerAddress": "0x1111111111111111111111111111111111110001",
+    "defaultLandlordAddress": "0x3333333333333333333333333333333333330003",
+    "note": "Demo asset bytes are fetched locally and hashed in-browser with ethers.keccak256. Toggling 1-Byte Edited Copy flips 1 byte deterministically."
+  }
+}

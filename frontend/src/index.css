@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f3ec;
+  --surface: #ffffff;
+  --surface-muted: #ede8de;
+  --border: #d4ccc0;
+  --border-strong: #9f9483;
+  --ink: #18222f;
+  --ink-muted: #4b5563;
+  --accent: #1b5e43;
+  --accent-hover: #144933;
+  --accent-soft: #e4f0ea;
+  --amber: #8c5311;
+  --amber-soft: #fbf1df;
+  --danger: #96282a;
+  --danger-soft: #f9e6e6;
+  --focus-ring: #103c2a;
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--ink);
+    min-height: 100svh;
+  }
+
+  h1,
+  h2 {
+    font-family: "Newsreader", Georgia, serif;
+    letter-spacing: -0.015em;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    background: var(--ink);
+    color: #ffffff;
+    padding: 0.75rem 1.25rem;
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 0 0 6px 0;
+  }
+
+  .skip-link:focus-visible {
+    position: fixed;
+    left: 0;
+    top: 0;
+    outline: 3px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  .tab-btn {
+    position: relative;
+    min-height: 46px;
+  }
+
+  .tab-btn[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    border-block-end: 3px solid var(--accent);
+  }
+
+  .btn-primary {
+    background-color: var(--accent);
+    color: #ffffff;
+    min-height: 44px;
+    transition: background-color 140ms ease, transform 90ms ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-secondary {
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    min-height: 44px;
+    transition: background-color 140ms ease, transform 90ms ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-muted);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-danger {
+    background-color: var(--danger);
+    color: #ffffff;
+    min-height: 44px;
+    transition: opacity 140ms ease, transform 90ms ease;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  .btn-danger:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .ledger-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+}
+
+:where(a, button, input, select, textarea, [tabindex="0"]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .ledger-card {
+    border: 1px solid CanvasText;
+  }
+  .tab-btn[aria-selected="true"]::after {
+    border-block-end-color: Highlight;
+  }
+}
