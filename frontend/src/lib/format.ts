@@ -65,3 +65,23 @@ export function bpsToPercent(bps: bigint | number): string {
 export function isZeroHash(hash: string): boolean {
   return !hash || /^0x0{64}$/.test(hash);
 }
+
+/**
+ * Turns noisy browser/RPC error strings (e.g. "Failed to fetch") into calm UI copy.
+ */
+export function formatFriendlyRpcError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes("failed to fetch") || lower.includes("network error") || lower.includes("econn") || lower.includes("err_")) {
+    return "Public Sepolia RPC is unreachable from this connection right now.";
+  }
+  if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("aborted")) {
+    return "Public Sepolia RPC timed out. Please try again.";
+  }
+  if (lower.includes("429") || lower.includes("rate limit") || lower.includes("too many requests")) {
+    return "Public Sepolia RPC is rate-limited right now. Wait a moment and retry.";
+  }
+  if (lower.includes("502") || lower.includes("503") || lower.includes("504")) {
+    return "Public Sepolia RPC is temporarily unavailable.";
+  }
+  return "Could not reach live Sepolia RPC right now.";
+}

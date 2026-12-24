@@ -26,6 +26,8 @@
     font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+    scroll-padding-top: 4.5rem;
   }
 
   body {
@@ -33,6 +35,7 @@
     background-color: var(--bg);
     color: var(--ink);
     min-height: 100svh;
+    overflow-x: clip;
   }
 
   h1,
@@ -52,6 +55,15 @@
 @layer components {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   .skip-link {
@@ -75,16 +87,83 @@
     outline-offset: 2px;
   }
 
-  .tab-btn {
+  .tab-pill {
     position: relative;
-    min-height: 46px;
+    min-height: 44px;
+    border-radius: 9999px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface);
+    color: var(--ink);
+    white-space: nowrap;
+    flex: 0 0 auto;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   }
 
-  .tab-btn[aria-selected="true"]::after {
+  .tab-pill:hover:not([aria-selected="true"]) {
+    background-color: var(--surface-muted);
+  }
+
+  .tab-pill[aria-selected="true"] {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .tab-pill[aria-selected="true"]::after {
     content: "";
     position: absolute;
-    inset: auto 0 0 0;
-    border-block-end: 3px solid var(--accent);
+    inset: auto 1.25rem 4px 1.25rem;
+    border-block-end: 2px solid rgb(255 255 255 / 0.72);
+    border-radius: 9999px;
+  }
+
+  .auditor-details > summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 48px;
+  }
+
+  .auditor-details > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .auditor-details > summary .auditor-chevron {
+    transition: transform 180ms ease;
+  }
+
+  .auditor-details[open] > summary .auditor-chevron {
+    transform: rotate(180deg);
+  }
+
+  .auditor-details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  .auditor-details:not([open])::details-content {
+    block-size: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .auditor-details::details-content {
+      transition: block-size, content-visibility, display;
+      transition-duration: 0.22s;
+      transition-timing-function: ease-in-out;
+      transition-behavior: allow-discrete;
+    }
+  }
+
+  .field-input {
+    font-size: 16px;
+    line-height: 1.4;
+    min-height: 44px;
+  }
+
+  @media (min-width: 640px) {
+    .field-input {
+      font-size: 0.8125rem;
+    }
   }
 
   .btn-primary {
@@ -137,12 +216,13 @@
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: 6px;
+    min-width: 0;
   }
 }
 
-:where(a, button, input, select, textarea, [tabindex="0"]):focus-visible {
+:where(a, button, summary, input, select, textarea, [tabindex="0"]):focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -160,7 +240,10 @@
   .ledger-card {
     border: 1px solid CanvasText;
   }
-  .tab-btn[aria-selected="true"]::after {
+  .tab-pill[aria-selected="true"] {
+    border: 2px solid Highlight;
+  }
+  .tab-pill[aria-selected="true"]::after {
     border-block-end-color: Highlight;
   }
 }

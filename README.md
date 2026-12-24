@@ -3,7 +3,7 @@
 Built for the IIT Hyderabad Blockchain Hackathon (Elan & nVision 2027).
 
 **Live Deployment (Ethereum Sepolia)**
-- **Live App:** _(updating after Vercel deploy)_
+- **Live App:** https://frontend-mu-jade-58.vercel.app
 - **Contract:** `FixHua` (`0xE0CBC73ea5ce913a0b8430BE113645efd43b3590`, verified)
 - **Deploy Tx:** `0x864abf08577e670520a90a45cbf8e7219ab5820e2d25221ed67aac586025c735`
 - **Deploy Block:** `12402773` (`2026-12-24T11:53:01.909Z`)

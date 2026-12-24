@@ -28,26 +28,26 @@ export function ElderlyLiteMode({
   return (
     <section
       aria-labelledby="lite-mode-heading"
-      className="ledger-card mx-auto max-w-2xl space-y-6 p-6 sm:p-8"
+      className="ledger-card mx-auto max-w-2xl space-y-5 p-4 sm:space-y-6 sm:p-8"
     >
       <div>
         <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
           Simple Mode · Senior-friendly
         </p>
-        <h2 id="lite-mode-heading" className="mt-1 text-3xl font-medium text-[var(--ink)]">
+        <h2 id="lite-mode-heading" className="mt-1 text-2xl font-medium text-[var(--ink)] sm:text-3xl">
           3 clear buttons. No ads, no clutter.
         </h2>
-        <p className="mt-2 text-base text-[var(--ink-muted)]">
+        <p className="mt-2 text-sm text-[var(--ink-muted)] sm:text-base">
           Your complaint stays open until you say <strong>Fix hua</strong>. Nobody else can close it or take your money quietly.
         </p>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-3.5 sm:space-y-4">
         <button
           type="button"
           onClick={() => void onRaiseIssue()}
           disabled={busy}
-          className="btn-primary flex min-h-[68px] w-full items-center gap-4 rounded-lg px-6 text-left text-lg font-semibold disabled:opacity-60"
+          className="btn-primary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-base font-semibold disabled:opacity-60 sm:gap-4 sm:px-6 sm:text-lg"
         >
           <MessageSquareWarning className="h-7 w-7 shrink-0" aria-hidden="true" />
           <span>
@@ -63,10 +63,10 @@ export function ElderlyLiteMode({
         <button
           type="button"
           onClick={onOpenProofBills}
-          className="btn-secondary flex min-h-[68px] w-full items-center gap-4 rounded-lg px-6 text-left text-lg font-semibold"
+          className="btn-secondary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-base font-semibold sm:gap-4 sm:px-6 sm:text-lg"
         >
-          <FileText className="h-7 w-7 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-          <span>
+          <FileText className="h-6 w-6 shrink-0 text-[var(--accent)] sm:h-7 sm:w-7" aria-hidden="true" />
+          <span className="min-w-0">
             <span className="block leading-tight">Check Bills &amp; Proof (Hisaab)</span>
             <span className="block text-sm font-normal text-[var(--ink-muted)]">
               See flat shares, repair photos, and verified dates.
@@ -78,10 +78,10 @@ export function ElderlyLiteMode({
           type="button"
           onClick={() => void onWithdrawOrConnect()}
           disabled={busy || (Boolean(walletAddress) && !hasPending)}
-          className="btn-secondary flex min-h-[68px] w-full items-center gap-4 rounded-lg border-[var(--accent)] px-6 text-left text-lg font-semibold text-[var(--ink)] disabled:opacity-60"
+          className="btn-secondary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg border-[var(--accent)] px-4 py-3 text-left text-base font-semibold text-[var(--ink)] disabled:opacity-60 sm:gap-4 sm:px-6 sm:text-lg"
         >
-          <Wallet className="h-7 w-7 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-          <span>
+          <Wallet className="h-6 w-6 shrink-0 text-[var(--accent)] sm:h-7 sm:w-7" aria-hidden="true" />
+          <span className="min-w-0">
             <span className="block leading-tight">
               {walletAddress
                 ? `My Wallet Withdraw (${formatEthAmount(pendingWithdrawalWei)} ETH)`

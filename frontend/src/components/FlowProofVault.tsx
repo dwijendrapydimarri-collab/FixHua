@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { ShieldCheck, ShieldX, Upload, Stamp, UserCheck, ArrowUpRight, AlertCircle } from "lucide-react";
+import {
+  ShieldCheck,
+  ShieldX,
+  Upload,
+  Stamp,
+  UserCheck,
+  ArrowUpRight,
+  AlertCircle,
+  ChevronDown,
+  RefreshCw,
+} from "lucide-react";
 import type { DemoData } from "../lib/schemas";
 import {
   flipDeterministicByte,
@@ -8,7 +18,7 @@ import {
   isValidAddress,
   MAX_HASH_FILE_BYTES,
 } from "../contracts/fixhua";
-import { formatIstTimestamp, shortAddress } from "../lib/format";
+import { formatFriendlyRpcError, formatIstTimestamp, shortAddress, shortHash } from "../lib/format";
 import { etherscanTxUrl } from "../contracts/config";
 
 interface FlowProofVaultProps {
@@ -50,6 +60,7 @@ export function FlowProofVault({
   const [fileError, setFileError] = useState<string>("");
   const [ownerInput, setOwnerInput] = useState<string>(sample.defaultOwnerAddress);
   const [cosignerInput, setCosignerInput] = useState<string>(sample.defaultLandlordAddress);
+  const [verifyNonce, setVerifyNonce] = useState(0);
   const [verifyState, setVerifyState] = useState<VerifyState>({ status: "idle" });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const variantRef = useRef(variant);
@@ -138,9 +149,10 @@ export function FlowProofVault({
       })
       .catch((err) => {
         if (!cancelled) {
+          const raw = err instanceof Error ? err.message : "Could not query Sepolia RPC.";
           setVerifyState({
             status: "rpc-error",
-            message: err instanceof Error ? err.message : "Could not query Sepolia RPC.",
+            message: formatFriendlyRpcError(raw),
           });
         }
       });
@@ -156,6 +168,7 @@ export function FlowProofVault({
     variant,
     sample.defaultOwnerAddress,
     sample.defaultLandlordAddress,
+    verifyNonce,
   ]);
 
   async function handleFile(file: File | undefined) {
@@ -198,28 +211,45 @@ export function FlowProofVault({
   const isInvalidOwner = verifyState.status === "invalid-owner";
 
   return (
-    <div className="ledger-card space-y-5 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div className="ledger-card space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0">
           <p className="font-mono text-xs font-medium uppercase tracking-wide text-[var(--accent)]">
             Flow 3 · Proof Vault
           </p>
-          <h2 className="mt-1 text-2xl font-medium text-[var(--ink)]">{sample.title}</h2>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">{sample.subtitle}</p>
+          <h2 className="mt-1 text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
+            {sample.title}
+          </h2>
+          <p className="mt-1 text-xs text-[var(--ink-muted)] sm:text-sm">{sample.subtitle}</p>
         </div>
-        <span className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-3 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
+        <span className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
           Move-In Deposit Vault
         </span>
       </div>
 
+      <dl className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:p-4">
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-[var(--ink-muted)]">Selected Mode</dt>
+          <dd className="mt-0.5 truncate font-mono text-sm font-semibold text-[var(--ink)]">
+            {variant === "original" ? "Original" : variant === "edited" ? "1-Byte Edited" : "Custom File"}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-[var(--ink-muted)]">Hash Preview</dt>
+          <dd className="mt-0.5 font-mono text-xs font-semibold text-[var(--ink)] sm:text-sm">
+            {activeHash ? shortHash(activeHash) : "Computing…"}
+          </dd>
+        </div>
+      </dl>
+
       <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Compare original and tampered asset">
+        <div className="min-w-0 space-y-4">
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="Compare original and tampered asset">
             <button
               type="button"
               onClick={() => setVariant("original")}
               aria-pressed={variant === "original"}
-              className={`rounded-md px-4 text-sm font-semibold ${
+              className={`inline-flex w-full items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto ${
                 variant === "original" ? "btn-primary" : "btn-secondary"
               }`}
             >
@@ -229,7 +259,7 @@ export function FlowProofVault({
               type="button"
               onClick={() => setVariant("edited")}
               aria-pressed={variant === "edited"}
-              className={`rounded-md px-4 text-sm font-semibold ${
+              className={`inline-flex w-full items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto ${
                 variant === "edited" ? "btn-danger" : "btn-secondary"
               }`}
             >
@@ -251,7 +281,7 @@ export function FlowProofVault({
             </p>
             <label
               htmlFor="vault-file-input"
-              className="btn-secondary mt-3 inline-flex cursor-pointer items-center justify-center rounded-md px-4 text-xs font-semibold"
+              className="btn-secondary mt-3 inline-flex w-full cursor-pointer items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto sm:text-xs"
             >
               Choose file from device
             </label>
@@ -270,42 +300,17 @@ export function FlowProofVault({
             </p>
           ) : null}
 
-          <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
-            <p className="text-xs font-medium text-[var(--ink-muted)]">Active asset: {fileLabel}</p>
-            <p className="mt-1 break-all font-mono text-xs text-[var(--ink)]">
-              {activeHash || "Computing keccak256..."}
-            </p>
-
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="vault-owner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
-                  Tenant / Owner address
-                </label>
-                <input
-                  id="vault-owner-addr"
-                  type="text"
-                  value={ownerInput}
-                  onChange={(e) => setOwnerInput(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-2 font-mono text-xs text-[var(--ink)]"
-                />
-              </div>
-              <div>
-                <label htmlFor="vault-cosigner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
-                  Expected landlord co-signer
-                </label>
-                <input
-                  id="vault-cosigner-addr"
-                  type="text"
-                  value={cosignerInput}
-                  onChange={(e) => setCosignerInput(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-2 font-mono text-xs text-[var(--ink)]"
-                />
-              </div>
+          <div className="space-y-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--ink-muted)]">Active asset: {fileLabel}</p>
+              <p className="mt-1 break-all font-mono text-xs text-[var(--ink)]">
+                {activeHash || "Computing keccak256..."}
+              </p>
             </div>
 
             <div
               role="status"
-              className={`mt-4 flex items-start gap-3 rounded-md border p-3.5 text-sm ${
+              className={`flex items-start gap-3 rounded-md border p-3.5 text-sm ${
                 verifyState.status === "checking" || verifyState.status === "idle"
                   ? "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]"
                   : isRpcError || isInvalidOwner
@@ -322,26 +327,38 @@ export function FlowProofVault({
               ) : (
                 <ShieldX className="mt-0.5 h-5 w-5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
               )}
-              <div>
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="font-semibold">
                   {verifyState.status === "checking"
                     ? "Checking Sepolia Proof Vault..."
                     : isInvalidOwner
                       ? "Enter a valid tenant Ethereum address"
                       : isRpcError
-                        ? "RPC lookup failed (not a tamper result)"
+                        ? "Live verification paused (RPC unreachable)"
                         : isVerified
                           ? "Verified record found"
                           : "No Record (hash does not match)"}
                 </p>
                 {verifyState.status === "rpc-error" ? (
-                  <p className="mt-0.5 text-xs text-[var(--ink)]">{verifyState.message}</p>
+                  <div className="space-y-2">
+                    <p className="text-xs text-[var(--ink)]">
+                      {verifyState.message} Your file hash is computed locally and was not treated as tampered.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setVerifyNonce((n) => n + 1)}
+                      className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold sm:w-auto"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Retry Verification</span>
+                    </button>
+                  </div>
                 ) : isInvalidOwner ? (
-                  <p className="mt-0.5 text-xs text-[var(--ink)]">
-                    Expected a 20-byte hex address starting with <code>0x</code>.
+                  <p className="text-xs text-[var(--ink)]">
+                    Expected a 20-byte hex address starting with <code>0x</code>. Open Demo / Auditor Controls below to edit.
                   </p>
                 ) : isVerified && verifyState.status === "done" ? (
-                  <p className="mt-0.5 text-xs text-[var(--ink)]">
+                  <p className="break-words text-xs text-[var(--ink)]">
                     Stamped: <span className="font-mono">{formatIstTimestamp(verifyState.stampedAt)}</span>
                     <br />
                     Landlord co-sign ({shortAddress(cosignerInput)}):{" "}
@@ -357,53 +374,104 @@ export function FlowProofVault({
                     ) : null}
                   </p>
                 ) : (
-                  <p className="mt-0.5 text-xs text-[var(--ink)]">
+                  <p className="text-xs text-[var(--ink)]">
                     Even a 1-byte edit changes the keccak256 digest completely, so forged copies return timestamp 0.
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => void onStamp(activeHash)}
                 disabled={!isLiveConfigured || !walletReady || !activeHash || busy}
-                className="btn-primary inline-flex items-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50"
+                className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
               >
-                <Stamp className="h-4 w-4" aria-hidden="true" />
+                <Stamp className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Stamp Hash</span>
               </button>
               <button
                 type="button"
                 onClick={() => void onCosign(ownerInput.trim(), activeHash)}
                 disabled={!isLiveConfigured || !walletReady || !activeHash || !isValidAddress(ownerInput) || busy}
-                className="btn-secondary inline-flex items-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50"
+                className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
               >
-                <UserCheck className="h-4 w-4" aria-hidden="true" />
+                <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Landlord Co-Sign</span>
               </button>
             </div>
+
+            {/* Progressive disclosure: raw hex owner & co-signer address fields */}
+            <details className="auditor-details overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg)]">
+              <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <span className="block text-sm font-semibold text-[var(--ink)]">
+                      Demo / Auditor Controls
+                    </span>
+                    <span className="block text-[11px] text-[var(--ink-muted)]">
+                      Edit tenant &amp; landlord hex addresses ({shortAddress(ownerInput)})
+                    </span>
+                  </div>
+                </div>
+                <ChevronDown
+                  className="auditor-chevron h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                  aria-hidden="true"
+                />
+              </summary>
+
+              <div className="grid gap-3 border-t border-[var(--border)] bg-[var(--surface)] p-3.5 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label htmlFor="vault-owner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
+                    Tenant / Owner address
+                  </label>
+                  <input
+                    id="vault-owner-addr"
+                    type="text"
+                    value={ownerInput}
+                    onChange={(e) => setOwnerInput(e.target.value)}
+                    className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="vault-cosigner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
+                    Expected landlord co-signer
+                  </label>
+                  <input
+                    id="vault-cosigner-addr"
+                    type="text"
+                    value={cosignerInput}
+                    onChange={(e) => setCosignerInput(e.target.value)}
+                    className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                  />
+                </div>
+              </div>
+            </details>
+
             {lastTxHash ? (
               <a
                 href={etherscanTxUrl(lastTxHash)}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] underline underline-offset-4"
+                className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[var(--accent)] underline underline-offset-4"
               >
                 View Proof Vault transaction on Sepolia Etherscan
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             ) : null}
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-2.5">
           <div className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]">
             <img
               src={sample.assetPath}
               alt={sample.assetAlt}
-              className="h-auto w-full object-cover"
+              width={640}
+              height={360}
+              className="block aspect-[16/9] h-auto w-full object-cover"
             />
           </div>
           <p className="text-xs text-[var(--ink-muted)]">

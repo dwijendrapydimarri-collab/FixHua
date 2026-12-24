@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Signer } from "ethers";
-import { Radio, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  Accessibility,
+  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
+  Database,
+  Radio,
+  RefreshCw,
+} from "lucide-react";
 import rawDemoData from "./data/demoData.json";
 import { DemoDataSchema, type LiveTicket } from "./lib/schemas";
 import {
@@ -30,15 +38,15 @@ import { FlowFloorSplit } from "./components/FlowFloorSplit";
 import { FlowProofVault } from "./components/FlowProofVault";
 import { DemoControlsPanel } from "./components/DemoControlsPanel";
 import { ElderlyLiteMode } from "./components/ElderlyLiteMode";
-import { shortAddress } from "./lib/format";
+import { formatEthAmount, formatFriendlyRpcError, shortAddress } from "./lib/format";
 
 const demoData = DemoDataSchema.parse(rawDemoData);
 
 type TabId = "burst-pipe" | "floor-split" | "proof-vault";
-const TAB_ITEMS: ReadonlyArray<{ id: TabId; label: string; subtitle: string }> = [
-  { id: "burst-pipe", label: "Band nahi, fix hua", subtitle: "Flow 1 · RWA Burst Pipe" },
-  { id: "floor-split", label: "Barabar hisaab", subtitle: "Flow 2 · 4-Flat Split" },
-  { id: "proof-vault", label: "Proof Vault", subtitle: "Flow 3 · Move-In Stamp" },
+const TAB_ITEMS: ReadonlyArray<{ id: TabId; label: string; ariaLabel: string }> = [
+  { id: "burst-pipe", label: "1 · Band nahi, fix hua", ariaLabel: "Flow 1: Band nahi, fix hua — RWA Burst Pipe" },
+  { id: "floor-split", label: "2 · Barabar hisaab", ariaLabel: "Flow 2: Barabar hisaab — 4-Flat Split" },
+  { id: "proof-vault", label: "3 · Proof Vault", ariaLabel: "Flow 3: Proof Vault — Move-In Stamp" },
 ];
 
 type TxFlowKey = "burstPipe" | "floorSplit" | "proofVault";
@@ -451,6 +459,15 @@ export function App() {
     [runTx],
   );
 
+  function selectTab(idx: number, focus = false) {
+    setActiveTab(TAB_ITEMS[idx].id);
+    const el = tabRefs.current[idx];
+    if (el) {
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (focus) el.focus();
+    }
+  }
+
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
     const count = TAB_ITEMS.length;
     let nextIdx = -1;
@@ -460,10 +477,13 @@ export function App() {
     else if (e.key === "End") nextIdx = count - 1;
     if (nextIdx >= 0) {
       e.preventDefault();
-      setActiveTab(TAB_ITEMS[nextIdx].id);
-      tabRefs.current[nextIdx]?.focus();
+      selectTab(nextIdx, true);
     }
   }
+
+  const hasSyncedTickets = Object.keys(ticketsById).length > 0;
+  const hasPendingWithdrawal = pendingWithdrawalWei > 0n;
+  const friendlyRpcFallback = rpcError ? formatFriendlyRpcError(rpcError) : "";
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -473,21 +493,20 @@ export function App() {
 
       <Header
         walletAddress={walletAddress}
-        pendingWithdrawalWei={pendingWithdrawalWei}
-        liteMode={liteMode}
-        onToggleLiteMode={() => setLiteMode((v) => !v)}
+        hasPendingWithdrawal={hasPendingWithdrawal}
+        rpcState={rpcState}
+        isWrongNetwork={isWrongNetwork}
         onConnect={() => void handleConnect()}
-        onWithdraw={() => void handleWithdraw()}
         busy={busy || isWrongNetwork}
         chainLabel={chainLabel}
       />
 
-      <main className="mx-auto w-full max-w-[1120px] flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        <section className="space-y-2 border-b border-[var(--border)] pb-5">
+      <main className="mx-auto w-full min-w-0 max-w-[1120px] flex-1 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-8">
+        <section className="space-y-3 border-b border-[var(--border)] pb-4 sm:pb-5">
           <h1
             id="main-content"
             tabIndex={-1}
-            className="text-3xl font-medium leading-tight text-[var(--ink)] sm:text-4xl"
+            className="text-2xl font-medium leading-tight text-[var(--ink)] sm:text-4xl"
           >
             Closing and paying are separate. Payer and closer are separate.
           </h1>
@@ -498,45 +517,120 @@ export function App() {
             </span>
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium ${
+              role="status"
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 font-medium ${
                 rpcState === "live"
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
                   : rpcState === "error"
-                    ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
+                    ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]"
                     : "border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--ink)]"
               }`}
             >
-              <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+              {rpcState === "error" ? (
+                <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
               {rpcState === "live"
-                ? "Live Sepolia RPC connected (read-only before wallet)"
+                ? availableTicketIds.length > 0
+                  ? "Sepolia live"
+                  : "Sepolia live · Snapshot preview"
                 : rpcState === "loading"
-                  ? "Reading public Sepolia RPC..."
+                  ? "Syncing Sepolia..."
                   : rpcState === "error"
-                    ? `RPC read issue: ${rpcError}`
-                    : "Read-only demo snapshot (awaiting deployed Sepolia contract address)"}
+                    ? hasSyncedTickets
+                      ? "Offline · Last synced data"
+                      : "Snapshot mode"
+                    : "Demo snapshot"}
             </span>
 
             {IS_CONTRACT_CONFIGURED ? (
               <button
                 type="button"
                 onClick={() => void refreshChainState()}
-                disabled={busy}
-                className="btn-secondary inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
+                disabled={busy || rpcState === "loading"}
+                className="btn-secondary inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-60"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Refresh on-chain state
+                <RefreshCw
+                  className={`h-3.5 w-3.5 shrink-0 ${rpcState === "loading" ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{rpcState === "error" ? "Retry" : "Refresh"}</span>
               </button>
             ) : null}
           </div>
+
+          {rpcState === "error" ? (
+            <div
+              role="status"
+              className="rounded-md border border-[var(--amber)] bg-[var(--amber-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)]"
+            >
+              <p className="font-medium">
+                {friendlyRpcFallback}{" "}
+                {hasSyncedTickets
+                  ? "Showing last synced on-chain ticket data — tap Retry to refresh."
+                  : "Showing cached demo snapshot — tap Retry to connect live Sepolia state."}
+              </p>
+            </div>
+          ) : null}
         </section>
 
-        <div aria-live="polite" className="space-y-2">
+        {/* Secondary controls strip (moved out of sticky single-row mobile header) */}
+        <nav
+          aria-label="Secondary controls"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            onClick={() => setLiteMode((v) => !v)}
+            aria-pressed={liteMode}
+            className={`btn-secondary inline-flex items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold sm:text-sm ${
+              liteMode ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : ""
+            }`}
+          >
+            <Accessibility className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{liteMode ? "Full View" : "3-Button Lite"}</span>
+          </button>
+
+          {walletAddress ? (
+            <button
+              type="button"
+              onClick={() => void handleWithdraw()}
+              disabled={busy || isWrongNetwork || !hasPendingWithdrawal}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums transition-colors sm:text-sm ${
+                hasPendingWithdrawal
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[#d5e8de]"
+                  : "cursor-not-allowed border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)]"
+              }`}
+              aria-label={`Pending Withdrawal ${formatEthAmount(pendingWithdrawalWei)} ETH. Withdraw`}
+            >
+              <span>Pending: {formatEthAmount(pendingWithdrawalWei)} ETH</span>
+              <span className="rounded bg-[var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-white">
+                Withdraw
+              </span>
+            </button>
+          ) : null}
+
+          {IS_CONTRACT_CONFIGURED ? (
+            <a
+              href={etherscanAddressUrl(CONTRACT_ADDRESS)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2.5 text-xs font-medium text-[var(--accent)] underline underline-offset-4 hover:text-[var(--accent-hover)] sm:ml-auto"
+            >
+              <span>Etherscan ({shortAddress(CONTRACT_ADDRESS)})</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          ) : null}
+        </nav>
+
+        <div aria-live="polite" className="space-y-2 empty:hidden">
           {statusMessage ? (
             <div className="flex items-center gap-2 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm text-[var(--ink)]">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-              <span>{statusMessage}</span>
+              <span className="min-w-0 break-words">{statusMessage}</span>
             </div>
           ) : null}
           {errorMessage ? (
@@ -545,7 +639,7 @@ export function App() {
               className="flex items-center gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--danger)]"
             >
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{errorMessage}</span>
+              <span className="min-w-0 break-words">{errorMessage}</span>
             </div>
           ) : null}
         </div>
@@ -581,7 +675,7 @@ export function App() {
             <div
               role="tablist"
               aria-label="FixHua demo flows"
-              className="flex gap-1 overflow-x-auto border-b border-[var(--border)]"
+              className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 snap-x snap-proximity"
             >
               {TAB_ITEMS.map((tab, idx) => {
                 const selected = activeTab === tab.id;
@@ -594,18 +688,14 @@ export function App() {
                     type="button"
                     role="tab"
                     id={`tab-${tab.id}`}
+                    aria-label={tab.ariaLabel}
                     aria-selected={selected}
                     tabIndex={selected ? 0 : -1}
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => selectTab(idx)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`tab-btn shrink-0 px-4 py-2.5 text-left transition-colors ${
-                      selected
-                        ? "text-[var(--accent)]"
-                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                    }`}
+                    className="tab-pill snap-start px-4 py-2 text-sm font-semibold"
                   >
-                    <span className="block text-sm font-semibold">{tab.label}</span>
-                    <span className="block font-mono text-[11px] opacity-85">{tab.subtitle}</span>
+                    {tab.label}
                   </button>
                 );
               })}
@@ -625,6 +715,15 @@ export function App() {
                 isLiveConfigured={IS_CONTRACT_CONFIGURED}
                 walletReady={walletReady}
                 activeQrSecret={qrSecret}
+                onChangeQrSecret={(val) => {
+                  setQrSecret(val);
+                  writeSecretToStorage(selectedFlow1Id, val);
+                }}
+                onGenerateQrSecret={() => {
+                  const next = generateQrSecret();
+                  setQrSecret(next);
+                  writeSecretToStorage(selectedFlow1Id, next);
+                }}
                 nowMs={nowMs}
                 busy={busy}
                 lastTxHash={lastTxByFlow.burstPipe}
@@ -677,44 +776,40 @@ export function App() {
               />
             </div>
 
-            <DemoControlsPanel
-              demoData={demoData}
-              activeQrSecret={qrSecret}
-              onChangeQrSecret={(val) => {
-                setQrSecret(val);
-                writeSecretToStorage(selectedFlow1Id, val);
-              }}
-              onGenerateQrSecret={() => {
-                const next = generateQrSecret();
-                setQrSecret(next);
-                writeSecretToStorage(selectedFlow1Id, next);
-              }}
-            />
+            <DemoControlsPanel demoData={demoData} />
           </>
         )}
       </main>
 
       <footer className="border-t border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-[var(--ink-muted)] sm:px-6">
+        <div className="mx-auto flex max-w-[1120px] flex-col gap-3 px-4 py-4 text-xs text-[var(--ink-muted)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           <p>
             FixHua · IIT Hyderabad Blockchain Hackathon (Elan &amp; nVision 2027) · Zero ads.
           </p>
           <p>
             Honest boundary: the chain records timestamps, hashes, and escrow — it does not inspect physical pipes or call municipal APIs.
-            {IS_CONTRACT_CONFIGURED ? (
-              <>
-                {" "}
-                <a
-                  href={etherscanAddressUrl(CONTRACT_ADDRESS)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-[var(--accent)] underline underline-offset-4"
-                >
-                  {shortAddress(CONTRACT_ADDRESS)}
-                </a>
-              </>
-            ) : null}
           </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setLiteMode((v) => !v)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[var(--ink)] underline underline-offset-4 hover:text-[var(--accent)]"
+            >
+              <Accessibility className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{liteMode ? "Exit 3-Button Lite" : "3-Button Lite Mode"}</span>
+            </button>
+            {IS_CONTRACT_CONFIGURED ? (
+              <a
+                href={etherscanAddressUrl(CONTRACT_ADDRESS)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1 font-mono font-medium text-[var(--accent)] underline underline-offset-4"
+              >
+                <span>Sepolia Contract {shortAddress(CONTRACT_ADDRESS)}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
         </div>
       </footer>
     </div>
