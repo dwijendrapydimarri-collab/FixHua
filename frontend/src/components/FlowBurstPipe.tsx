@@ -14,7 +14,14 @@ import {
 import { parseEther } from "ethers";
 import type { DemoTicketMeta, LiveTicket } from "../lib/schemas";
 import { StatusTimeline } from "./StatusTimeline";
-import { formatEthAmount, shortAddress, shortHash, isZeroHash } from "../lib/format";
+import { TechnicianGatePass } from "./TechnicianGatePass";
+import { RoleChip } from "./RoleChip";
+import {
+  formatInrWithEth,
+  formatInrWithEthString,
+  shortHash,
+  isZeroHash,
+} from "../lib/format";
 import { etherscanTxUrl } from "../contracts/config";
 import type { GhostCloseResult } from "../contracts/fixhua";
 import { hashText, isValidAddress, isValidBytes32 } from "../contracts/fixhua";
@@ -92,11 +99,20 @@ export function FlowBurstPipe({
   const roundReopens = liveTicket?.roundReopenCount ?? meta.snapshotRoundReopens;
   const totalReopens = liveTicket?.totalReopenCount ?? meta.snapshotTotalReopens;
   const visitDisplay = liveTicket
-    ? formatEthAmount(liveTicket.visitFee)
-    : meta.snapshotVisitEth;
+    ? formatInrWithEth(liveTicket.visitFee)
+    : formatInrWithEthString(meta.snapshotVisitEth);
   const repairDisplay = liveTicket
-    ? formatEthAmount(liveTicket.repairAmount)
-    : meta.snapshotRepairEth;
+    ? formatInrWithEth(liveTicket.repairAmount)
+    : formatInrWithEthString(meta.snapshotRepairEth);
+
+  const proDisplayAddress =
+    liveTicket?.pro && liveTicket.pro !== "0x0000000000000000000000000000000000000000"
+      ? liveTicket.pro
+      : proInput;
+  const arbiterDisplayAddress =
+    liveTicket?.arbiter && liveTicket.arbiter !== "0x0000000000000000000000000000000000000000"
+      ? liveTicket.arbiter
+      : arbiterInput;
 
   let deadlineLabel: string | undefined;
   let deadlineSeconds: bigint | undefined;
@@ -130,10 +146,7 @@ export function FlowBurstPipe({
       <div className="ledger-card p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="font-mono text-xs font-medium uppercase tracking-wide text-[var(--accent)]">
-              Flow 1 · Band nahi, fix hua
-            </p>
-            <h2 className="mt-1 text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
+            <h2 className="text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
               {meta.title}
             </h2>
             <p className="mt-1 text-xs text-[var(--ink-muted)] sm:text-sm">
@@ -147,7 +160,7 @@ export function FlowBurstPipe({
                 <select
                   value={selectedTicketId.toString()}
                   onChange={(e) => onSelectTicketId(BigInt(e.target.value))}
-                  className="field-input rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 font-mono text-[var(--ink)]"
+                  className="field-input rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 font-mono text-[var(--ink)]"
                 >
                   {availableTicketIds.map((id) => (
                     <option key={id.toString()} value={id.toString()}>
@@ -157,7 +170,7 @@ export function FlowBurstPipe({
                 </select>
               </label>
             ) : null}
-            <span className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
+            <span className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent)]">
               Ticket #{activeTicketId.toString()} · {status}
             </span>
           </div>
@@ -165,8 +178,18 @@ export function FlowBurstPipe({
 
         <p className="mt-3 max-w-2xl text-sm text-[var(--ink)]">{meta.summary}</p>
 
+        {/* Clean role chips replacing raw 42-char hex strings in the primary UI */}
+        <div className="mt-3 flex flex-wrap gap-2" aria-label="Ticket participants">
+          {liveTicket?.resident ? (
+            <RoleChip role="Resident" address={liveTicket.resident} tone="default" />
+          ) : null}
+          <RoleChip role="Pro B" address={proDisplayAddress} tone="accent" />
+          <RoleChip role="Arbiter" address={arbiterDisplayAddress} tone="amber" />
+          <RoleChip role="RWA Staff" address={rwaInput} tone="danger" />
+        </div>
+
         {meta.simulatedDispatchNote ? (
-          <div className="mt-3 rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--ink)]">
+          <div className="mt-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-warm)] px-3.5 py-2.5 text-xs text-[var(--ink)]">
             <strong className="font-semibold">Simulated Dispatch:</strong>{" "}
             {meta.simulatedDispatchNote.replace("Simulated Dispatch: ", "")} Off-chain dispatch fallback is simulated for demo; booking and escrow stay on Sepolia.
           </div>
@@ -189,31 +212,27 @@ export function FlowBurstPipe({
 
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
           <div className="min-w-0 space-y-4">
-            <dl className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:p-4">
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:p-4">
               <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--ink-muted)]">Visit Fee</dt>
-                <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--ink)] tabular-nums">
-                  {visitDisplay} ETH
+                <dt className="text-xs font-medium text-[var(--ink-muted)]">Visit Fee (on QR start)</dt>
+                <dd className="mt-0.5 font-mono text-sm font-semibold leading-snug text-[var(--ink)] tabular-nums sm:text-base">
+                  {visitDisplay}
                 </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-xs font-medium text-[var(--ink-muted)]">Repair Escrow</dt>
-                <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--ink)] tabular-nums">
-                  {repairDisplay} ETH
+                <dd className="mt-0.5 font-mono text-sm font-semibold leading-snug text-[var(--accent)] tabular-nums sm:text-base">
+                  {repairDisplay}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--ink-muted)]">Pro B</dt>
-                <dd className="mt-0.5 truncate font-mono text-xs text-[var(--ink)]">
-                  {shortAddress(
-                    liveTicket?.pro && liveTicket.pro !== "0x0000000000000000000000000000000000000000"
-                      ? liveTicket.pro
-                      : proInput,
-                  )}
+                <dt className="text-xs font-medium text-[var(--ink-muted)]">Demo Rate Note</dt>
+                <dd className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                  1 ETH = ₹10,00,000
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--ink-muted)]">Proof Hash</dt>
+                <dt className="text-xs font-medium text-[var(--ink-muted)]">Part Proof Hash</dt>
                 <dd className="mt-0.5 truncate font-mono text-xs text-[var(--ink)]">
                   {liveTicket && !isZeroHash(liveTicket.lastProofHash)
                     ? shortHash(liveTicket.lastProofHash)
@@ -224,7 +243,7 @@ export function FlowBurstPipe({
               </div>
             </dl>
 
-            <div className="space-y-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+            <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--ink)]">
                   Resident Actions (Hisaab &amp; Closure)
@@ -239,7 +258,7 @@ export function FlowBurstPipe({
                   type="button"
                   onClick={() => void onRaise()}
                   disabled={!canSendLive}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                 >
                   <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Raise New Ticket</span>
@@ -256,16 +275,16 @@ export function FlowBurstPipe({
                     )
                   }
                   disabled={!canSendLive || !liveTicket || liveTicket.status !== "OPEN" || !bookingInputsValid}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                 >
-                  <span>Book Pro B (0.002 ETH)</span>
+                  <span>Book Pro B (₹2,000)</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void onStart(activeTicketId, activeQrSecret.trim())}
                   disabled={!canSendLive || !liveTicket || liveTicket.status !== "BOOKED" || !qrValid}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                 >
                   <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Start with QR Secret</span>
@@ -280,7 +299,7 @@ export function FlowBurstPipe({
                     )
                   }
                   disabled={!canSendLive || !liveTicket || liveTicket.status !== "WORKING"}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                  className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                 >
                   <span>Resolve (Part Photo Hash)</span>
                 </button>
@@ -295,14 +314,14 @@ export function FlowBurstPipe({
                   type="text"
                   value={reopenNote}
                   onChange={(e) => setReopenNote(e.target.value)}
-                  className="field-input w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[var(--ink)]"
+                  className="field-input w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[var(--ink)]"
                 />
                 <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                   <button
                     type="button"
                     onClick={() => void onConfirm(activeTicketId)}
                     disabled={!canSendLive || !liveTicket || liveTicket.status !== "RESOLVED"}
-                    className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                    className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
                   >
                     <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Fix hua (Confirm &amp; Pay)</span>
@@ -316,7 +335,7 @@ export function FlowBurstPipe({
                       !reopenValid ||
                       (liveTicket.status !== "RESOLVED" && liveTicket.status !== "CLOSED")
                     }
-                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                   >
                     <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Nahi hua (Reopen)</span>
@@ -331,9 +350,9 @@ export function FlowBurstPipe({
                         liveTicket.status !== "BOOKED" &&
                         liveTicket.status !== "WORKING")
                     }
-                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                    className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                   >
-                    <span>Safety Refund (after timeout)</span>
+                    <span>Safety Refund</span>
                   </button>
                 </div>
               </div>
@@ -342,7 +361,7 @@ export function FlowBurstPipe({
               <details
                 open={auditorOpen}
                 onToggle={(e) => setAuditorOpen(e.currentTarget.open)}
-                className="auditor-details rounded-md border border-[var(--border-strong)] bg-[var(--bg)]"
+                className="auditor-details rounded-xl border border-[var(--border-strong)] bg-[var(--bg)]"
               >
                 <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
@@ -362,8 +381,7 @@ export function FlowBurstPipe({
                   />
                 </summary>
 
-                <div className="space-y-4 rounded-b-md border-t border-[var(--border)] bg-[var(--surface)] p-3.5">
-                  {/* 1. Ghost-Close check */}
+                <div className="space-y-4 rounded-b-xl border-t border-[var(--border)] bg-[var(--surface)] p-3.5">
                   <div className="space-y-2.5">
                     <div>
                       <label htmlFor="flow1-rwa-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
@@ -374,14 +392,14 @@ export function FlowBurstPipe({
                         type="text"
                         value={rwaInput}
                         onChange={(e) => setRwaInput(e.target.value)}
-                        className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                        className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => void onTryStaffGhostClose(activeTicketId, rwaInput)}
                       disabled={!isLiveConfigured || busy}
-                      className="btn-danger inline-flex w-full items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                      className="btn-danger inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
                     >
                       <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Try Staff Ghost-Close</span>
@@ -390,7 +408,7 @@ export function FlowBurstPipe({
                     {ghostCloseResult ? (
                       <div
                         role="alert"
-                        className={`rounded-md border px-3.5 py-2.5 text-xs break-words ${
+                        className={`rounded-xl border px-3.5 py-2.5 text-xs break-words ${
                           ghostCloseResult.kind === "reverted"
                             ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
                             : "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--ink)]"
@@ -406,14 +424,13 @@ export function FlowBurstPipe({
                         <p className="mt-0.5 text-[var(--ink)]">{ghostCloseResult.message}</p>
                         {ghostCloseResult.errorName === "TicketNotFound" ? (
                           <p className="mt-1 text-[var(--ink-muted)]">
-                            Raise Ticket #1 first (or run seed-demo.ts) to test the <code>Unauthorized</code> revert against an existing ticket.
+                            Raise Ticket #1 first (or run <code>scripts/seed-live-demo.ts</code>) to test the <code>Unauthorized</code> revert against a live ticket.
                           </p>
                         ) : null}
                       </div>
                     ) : null}
                   </div>
 
-                  {/* 2. QR Secret Generator */}
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <label
@@ -426,7 +443,7 @@ export function FlowBurstPipe({
                       <button
                         type="button"
                         onClick={onGenerateQrSecret}
-                        className="btn-secondary w-full rounded-md px-3 text-xs font-medium sm:w-auto"
+                        className="btn-secondary w-full rounded-xl px-3 text-xs font-medium sm:w-auto"
                       >
                         Generate fresh 32-byte secret
                       </button>
@@ -445,7 +462,7 @@ export function FlowBurstPipe({
                       onChange={(e) => onChangeQrSecret(e.target.value)}
                       aria-describedby="flow1-qr-hint"
                       placeholder="0x... (66 hex chars)"
-                      className="field-input w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                      className="field-input w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
                     />
                     {!qrValid ? (
                       <p className="text-xs font-medium text-[var(--danger)]">
@@ -454,7 +471,6 @@ export function FlowBurstPipe({
                     ) : null}
                   </div>
 
-                  {/* 3. Raw Hex Booking Addresses */}
                   <div className="grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2">
                     <div className="min-w-0">
                       <label htmlFor="flow1-pro-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
@@ -465,7 +481,7 @@ export function FlowBurstPipe({
                         type="text"
                         value={proInput}
                         onChange={(e) => setProInput(e.target.value)}
-                        className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                        className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
                       />
                     </div>
                     <div className="min-w-0">
@@ -477,7 +493,7 @@ export function FlowBurstPipe({
                         type="text"
                         value={arbiterInput}
                         onChange={(e) => setArbiterInput(e.target.value)}
-                        className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                        className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
                       />
                     </div>
                     {!bookingInputsValid ? (
@@ -487,13 +503,12 @@ export function FlowBurstPipe({
                     ) : null}
                   </div>
 
-                  {/* 4. Pro Claim & Arbiter Settle */}
                   <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
                     <button
                       type="button"
                       onClick={() => void onClaim(activeTicketId)}
                       disabled={!canSendLive || !liveTicket || liveTicket.status !== "RESOLVED"}
-                      className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                      className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                     >
                       <Banknote className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Pro Claim (after silence)</span>
@@ -511,7 +526,7 @@ export function FlowBurstPipe({
                           max={100}
                           value={proSharePct}
                           onChange={(e) => setProSharePct(e.target.value)}
-                          className="field-input w-24 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+                          className="field-input w-24 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
                         />
                       </div>
                       <button
@@ -525,7 +540,7 @@ export function FlowBurstPipe({
                           !liveTicket ||
                           (liveTicket.status !== "WORKING" && liveTicket.status !== "RESOLVED")
                         }
-                        className="btn-secondary inline-flex w-full items-center justify-center rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                        className="btn-secondary inline-flex w-full items-center justify-center rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
                       >
                         Settle (2+ reopens)
                       </button>
@@ -548,19 +563,34 @@ export function FlowBurstPipe({
             </div>
           </div>
 
-          <div className="min-w-0 space-y-2.5">
-            <div className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]">
-              <img
-                src={meta.assetImage}
-                alt={meta.assetAlt}
-                width={640}
-                height={360}
-                className="block aspect-[16/9] h-auto w-full object-cover"
-              />
+          <div className="min-w-0 space-y-4">
+            <TechnicianGatePass
+              ticketId={activeTicketId}
+              bookingRound={bookingRound}
+              flatLabel={meta.location}
+              proAddress={proDisplayAddress}
+              visitFeeWei={liveTicket ? liveTicket.visitFee : null}
+              visitFeeEthFallback={meta.snapshotVisitEth}
+              status={status}
+              startDeadline={liveTicket?.startDeadline ?? 0n}
+              activeQrSecret={activeQrSecret}
+              nowMs={nowMs}
+            />
+
+            <div className="space-y-2">
+              <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-warm)]">
+                <img
+                  src={meta.assetImage}
+                  alt={meta.assetAlt}
+                  width={640}
+                  height={360}
+                  className="block aspect-[16/9] h-auto w-full object-cover"
+                />
+              </div>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Photo ke saath: part-only evidence is hashed before <code>resolve()</code>. No indoor room videos leave the device.
+              </p>
             </div>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Photo ke saath: part-only evidence is hashed before <code>resolve()</code>. No indoor room videos leave the device.
-            </p>
           </div>
         </div>
       </div>

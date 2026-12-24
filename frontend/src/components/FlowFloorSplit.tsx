@@ -2,7 +2,15 @@ import { Users, CheckCircle2, ArrowUpRight, FileCheck2 } from "lucide-react";
 import { parseEther } from "ethers";
 import type { DemoTicketMeta, LiveTicket } from "../lib/schemas";
 import { StatusTimeline } from "./StatusTimeline";
-import { bpsToPercent, formatEthAmount, shortAddress, shortHash, isZeroHash } from "../lib/format";
+import { RoleChip } from "./RoleChip";
+import {
+  bpsToPercent,
+  formatInrFromWei,
+  formatInrWithEth,
+  formatEthAmount,
+  shortHash,
+  isZeroHash,
+} from "../lib/format";
 import { etherscanTxUrl } from "../contracts/config";
 
 interface FlowFloorSplitProps {
@@ -47,6 +55,7 @@ export function FlowFloorSplit({
   const payers = liveTicket
     ? liveTicket.payers.map((address, idx) => ({
         label: meta.payerLabels[idx] ?? `Flat ${idx + 1}`,
+        shortRole: `Flat ${idx + 1}`,
         address,
         shareBps: Number(liveTicket.shares[idx] ?? 0n),
         owedWei: liveTicket.owed[idx] ?? 0n,
@@ -58,6 +67,7 @@ export function FlowFloorSplit({
         const paidWei = (totalWei * BigInt(paidBps)) / 10_000n;
         return {
           label: meta.payerLabels[idx] ?? `Flat ${idx + 1}`,
+          shortRole: `Flat ${idx + 1}`,
           address: "",
           shareBps: bps,
           owedWei,
@@ -72,7 +82,7 @@ export function FlowFloorSplit({
       }))
     : meta.quoteLabels.map((label, i) => ({
         label,
-        hash: `Snapshot quote #${i + 1} (3 distinct required above 0.005 ETH)`,
+        hash: `Snapshot quote #${i + 1} (3 distinct required above ₹5,000 / 0.005 ETH)`,
       }));
 
   const activeTicketId = liveTicket?.id ?? BigInt(meta.ticketId);
@@ -86,17 +96,14 @@ export function FlowFloorSplit({
     <div className="ledger-card space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <p className="font-mono text-xs font-medium uppercase tracking-wide text-[var(--accent)]">
-            Flow 2 · Barabar hisaab
-          </p>
-          <h2 className="mt-1 text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
+          <h2 className="text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
             {meta.title}
           </h2>
           <p className="mt-1 text-xs text-[var(--ink-muted)] sm:text-sm">
             {meta.location} · {meta.category}
           </p>
         </div>
-        <span className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
+        <span className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent)]">
           Ticket #{activeTicketId.toString()} · {progressPct}% Funded
         </span>
       </div>
@@ -116,22 +123,28 @@ export function FlowFloorSplit({
         snapshotAgeHours={liveTicket ? undefined : meta.snapshotAgeHours}
       />
 
-      <dl className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:grid-cols-4 sm:p-4">
+      <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:grid-cols-4 sm:p-4">
         <div className="min-w-0">
           <dt className="text-xs font-medium text-[var(--ink-muted)]">Funded Pool</dt>
-          <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--ink)] tabular-nums">
-            {formatEthAmount(fundedWei)} ETH
+          <dd className="mt-0.5 font-mono text-sm font-semibold leading-snug text-[var(--ink)] tabular-nums sm:text-base">
+            {formatInrFromWei(fundedWei)}
+            <span className="block text-[11px] font-medium text-[var(--ink-muted)]">
+              {formatEthAmount(fundedWei)} ETH
+            </span>
           </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs font-medium text-[var(--ink-muted)]">Total Target</dt>
-          <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--ink)] tabular-nums">
-            {formatEthAmount(totalWei)} ETH
+          <dd className="mt-0.5 font-mono text-sm font-semibold leading-snug text-[var(--ink)] tabular-nums sm:text-base">
+            {formatInrFromWei(totalWei)}
+            <span className="block text-[11px] font-medium text-[var(--ink-muted)]">
+              {formatEthAmount(totalWei)} ETH
+            </span>
           </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs font-medium text-[var(--ink-muted)]">Progress</dt>
-          <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--accent)] tabular-nums">
+          <dd className="mt-0.5 font-mono text-xl font-semibold text-[var(--accent)] tabular-nums">
             {progressPct}%
           </dd>
         </div>
@@ -139,20 +152,23 @@ export function FlowFloorSplit({
           <dt className="text-xs font-medium text-[var(--ink-muted)]">Co-Payers</dt>
           <dd className="mt-0.5 font-mono text-base font-semibold text-[var(--ink)] tabular-nums">
             {payers.length} flats
+            <span className="block text-[11px] font-normal text-[var(--ink-muted)]">
+              Demo: 1 ETH = ₹10L
+            </span>
           </dd>
         </div>
       </dl>
 
       <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="min-w-0 space-y-4">
-          <div className="rounded-md border border-[var(--border)] bg-[var(--bg)] p-3.5 sm:p-4">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
                 <Users className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
                 Combined Pool Progress
               </span>
               <span className="font-mono text-xs font-semibold text-[var(--ink)] tabular-nums sm:text-sm">
-                {formatEthAmount(fundedWei)} / {formatEthAmount(totalWei)} ETH
+                {formatInrFromWei(fundedWei)} / {formatInrFromWei(totalWei)}
               </span>
             </div>
             <div
@@ -175,21 +191,26 @@ export function FlowFloorSplit({
                 return (
                   <li
                     key={row.address || row.label}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm sm:px-3.5"
+                    className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-sm"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-1">
                       <p className="font-medium text-[var(--ink)]">{row.label}</p>
-                      <p className="font-mono text-xs text-[var(--ink-muted)]">
-                        {bpsToPercent(row.shareBps)} share
-                        {row.address ? ` · ${shortAddress(row.address)}` : ""}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-[var(--surface-warm)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                          {bpsToPercent(row.shareBps)}
+                        </span>
+                        {row.address ? <RoleChip role={row.shortRole} address={row.address} /> : null}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-medium text-[var(--ink)] tabular-nums">
-                        {formatEthAmount(row.paidWei)} / {formatEthAmount(row.owedWei)} ETH
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="font-mono text-xs font-semibold text-[var(--ink)] tabular-nums">
+                        {formatInrWithEth(row.paidWei)}
+                      </span>
+                      <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                        of {formatInrWithEth(row.owedWei)}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                           paid
                             ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                             : "bg-[var(--amber-soft)] text-[var(--amber)]"
@@ -215,10 +236,10 @@ export function FlowFloorSplit({
                 type="button"
                 onClick={() => void onFundShare(activeTicketId, bookingRound, myRemaining)}
                 disabled={!isLiveConfigured || !walletReady || !liveTicket || liveTicket.status !== "FUNDING" || myRemaining === 0n || busy}
-                className="btn-primary inline-flex w-full items-center justify-center rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+                className="btn-primary inline-flex w-full items-center justify-center rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
               >
                 {myRemaining > 0n
-                  ? `Fund My Remaining Share (${formatEthAmount(myRemaining)} ETH)`
+                  ? `Fund Share (${formatInrWithEth(myRemaining)})`
                   : walletAddress
                     ? "No Share Pending for This Wallet"
                     : "Connect Listed Flat Wallet to Fund"}
@@ -228,7 +249,7 @@ export function FlowFloorSplit({
                 type="button"
                 onClick={() => void onRefund(activeTicketId)}
                 disabled={!isLiveConfigured || !walletReady || !liveTicket || liveTicket.status !== "FUNDING" || busy}
-                className="btn-secondary inline-flex w-full items-center justify-center rounded-md px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
+                className="btn-secondary inline-flex w-full items-center justify-center rounded-xl px-3.5 text-sm font-medium disabled:opacity-50 sm:w-auto"
               >
                 Stage-0 Refund (after deadline)
               </button>
@@ -246,10 +267,10 @@ export function FlowFloorSplit({
             ) : null}
           </div>
 
-          <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
               <FileCheck2 className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-              3 Distinct Quote Hashes (Required above Petty Cap)
+              3 Distinct Quote Hashes (Above ₹5,000 Petty Cap)
             </h3>
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
               Contract rejects missing or duplicate quote hashes whenever <code>visitFee + repairAmount &gt; pettyCap</code>.
@@ -258,7 +279,7 @@ export function FlowFloorSplit({
               {quotes.map((q, idx) => (
                 <li
                   key={q.label}
-                  className="min-w-0 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2"
+                  className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
                 >
                   <p className="font-medium text-[var(--ink)]">
                     Quote {idx + 1}: {q.label}
@@ -277,7 +298,7 @@ export function FlowFloorSplit({
         </div>
 
         <div className="min-w-0 space-y-2.5">
-          <div className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]">
+          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-warm)]">
             <img
               src={meta.assetImage}
               alt={meta.assetAlt}
@@ -287,7 +308,7 @@ export function FlowFloorSplit({
             />
           </div>
           <p className="text-xs text-[var(--ink-muted)]">
-            Barabar hisaab: every flat sees exact wei owed, rounded so the final payer absorbs at most 1–3 wei dust. Stage-0 refund returns exact contributions if someone drops out.
+            Barabar hisaab: every flat sees exact rupees and wei owed, rounded so the final payer absorbs at most 1–3 wei dust. Stage-0 refund returns exact contributions if someone drops out.
           </p>
         </div>
       </div>

@@ -1,24 +1,27 @@
-import { MessageSquareWarning, FileText, Wallet } from "lucide-react";
-import { formatEthAmount } from "../lib/format";
+import { MessageSquareWarning, FileText, Wallet, ArrowLeft } from "lucide-react";
+import { formatInrWithEth } from "../lib/format";
 
 interface ElderlyLiteModeProps {
   walletAddress: string;
   pendingWithdrawalWei: bigint;
   isLiveConfigured: boolean;
   busy: boolean;
+  onExit: () => void;
   onRaiseIssue: () => Promise<void>;
   onOpenProofBills: () => void;
   onWithdrawOrConnect: () => Promise<void>;
 }
 
 /**
- * 3-Button Elderly Lite Mode: high contrast, >= 68px tall targets, plain trust language.
+ * 3-Button Elderly Lite Mode: warm high-contrast full-width cards (>= 72px height)
+ * with Hindi/Hinglish + English labels and one-tap Exit pill.
  */
 export function ElderlyLiteMode({
   walletAddress,
   pendingWithdrawalWei,
   isLiveConfigured,
   busy,
+  onExit,
   onRaiseIssue,
   onOpenProofBills,
   onWithdrawOrConnect,
@@ -28,34 +31,47 @@ export function ElderlyLiteMode({
   return (
     <section
       aria-labelledby="lite-mode-heading"
-      className="ledger-card mx-auto max-w-2xl space-y-5 p-4 sm:space-y-6 sm:p-8"
+      className="ledger-card mx-auto max-w-2xl space-y-5 p-5 sm:space-y-6 sm:p-8"
     >
-      <div>
-        <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
           Simple Mode · Senior-friendly
-        </p>
-        <h2 id="lite-mode-heading" className="mt-1 text-2xl font-medium text-[var(--ink)] sm:text-3xl">
-          3 clear buttons. No ads, no clutter.
+        </span>
+        <button
+          type="button"
+          onClick={onExit}
+          className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Exit Lite Mode</span>
+        </button>
+      </div>
+
+      <div>
+        <h2 id="lite-mode-heading" className="text-2xl font-medium text-[var(--ink)] sm:text-3xl">
+          3 bade buttons. Seedha kaam, zero ads.
         </h2>
-        <p className="mt-2 text-sm text-[var(--ink-muted)] sm:text-base">
-          Your complaint stays open until you say <strong>Fix hua</strong>. Nobody else can close it or take your money quietly.
+        <p className="mt-2 text-base text-[var(--ink-muted)]">
+          Aapki shikayat tab tak khuli rehti hai jab tak aap khud <strong>Fix hua</strong> na bolein. Koi aur band nahi kar sakta.
         </p>
       </div>
 
-      <div className="space-y-3.5 sm:space-y-4">
+      <div className="space-y-4">
         <button
           type="button"
           onClick={() => void onRaiseIssue()}
           disabled={busy}
-          className="btn-primary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-base font-semibold disabled:opacity-60 sm:gap-4 sm:px-6 sm:text-lg"
+          className="btn-primary flex min-h-[84px] w-full items-center gap-4 rounded-2xl px-5 py-4 text-left text-lg font-semibold shadow-sm disabled:opacity-60 sm:px-6"
         >
-          <MessageSquareWarning className="h-7 w-7 shrink-0" aria-hidden="true" />
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15" aria-hidden="true">
+            <MessageSquareWarning className="h-7 w-7" />
+          </span>
           <span className="min-w-0">
-            <span className="block leading-tight">Raise Issue (Awaaz)</span>
-            <span className="block text-sm font-normal opacity-95">
+            <span className="block leading-tight">Awaaz · Raise Leak/Repair</span>
+            <span className="mt-0.5 block text-sm font-normal opacity-95">
               {isLiveConfigured && walletAddress
-                ? "Open a new ticket on Sepolia with your wallet."
-                : "Go to Issue view to connect your wallet and raise."}
+                ? "Nayi shikayat Sepolia par kholein — age clock turant shuru."
+                : "Open Issue screen to connect wallet and raise complaint."}
             </span>
           </span>
         </button>
@@ -63,13 +79,15 @@ export function ElderlyLiteMode({
         <button
           type="button"
           onClick={onOpenProofBills}
-          className="btn-secondary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-base font-semibold sm:gap-4 sm:px-6 sm:text-lg"
+          className="btn-secondary flex min-h-[84px] w-full items-center gap-4 rounded-2xl border-[var(--border-strong)] px-5 py-4 text-left text-lg font-semibold shadow-sm sm:px-6"
         >
-          <FileText className="h-6 w-6 shrink-0 text-[var(--accent)] sm:h-7 sm:w-7" aria-hidden="true" />
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]" aria-hidden="true">
+            <FileText className="h-7 w-7" />
+          </span>
           <span className="min-w-0">
-            <span className="block leading-tight">Check Bills &amp; Proof (Hisaab)</span>
-            <span className="block text-sm font-normal text-[var(--ink-muted)]">
-              See flat shares, repair photos, and verified dates.
+            <span className="block leading-tight">Hisaab · Check Bills &amp; Proof</span>
+            <span className="mt-0.5 block text-sm font-normal text-[var(--ink-muted)]">
+              Dekhein har flat ka share, 3 quotes aur verified dates.
             </span>
           </span>
         </button>
@@ -78,21 +96,19 @@ export function ElderlyLiteMode({
           type="button"
           onClick={() => void onWithdrawOrConnect()}
           disabled={busy || (Boolean(walletAddress) && !hasPending)}
-          className="btn-secondary flex min-h-[68px] w-full items-center gap-3.5 rounded-lg border-[var(--accent)] px-4 py-3 text-left text-base font-semibold text-[var(--ink)] disabled:opacity-60 sm:gap-4 sm:px-6 sm:text-lg"
+          className="btn-secondary flex min-h-[84px] w-full items-center gap-4 rounded-2xl border-[var(--accent)] px-5 py-4 text-left text-lg font-semibold text-[var(--ink)] shadow-sm disabled:opacity-60 sm:px-6"
         >
-          <Wallet className="h-6 w-6 shrink-0 text-[var(--accent)] sm:h-7 sm:w-7" aria-hidden="true" />
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber)]" aria-hidden="true">
+            <Wallet className="h-7 w-7" />
+          </span>
           <span className="min-w-0">
-            <span className="block leading-tight">
-              {walletAddress
-                ? `My Wallet Withdraw (${formatEthAmount(pendingWithdrawalWei)} ETH)`
-                : "Connect My Wallet Withdraw"}
-            </span>
-            <span className="block text-sm font-normal text-[var(--ink-muted)]">
+            <span className="block leading-tight">Paisa · Withdraw Escrow</span>
+            <span className="mt-0.5 block text-sm font-normal text-[var(--ink-muted)]">
               {walletAddress
                 ? hasPending
-                  ? "Tap to send your waiting ETH directly to your wallet."
-                  : "0 ETH waiting right now. Refunds and payouts show here."
-                : "Connect MetaMask to see or pull money owed to you."}
+                  ? `${formatInrWithEth(pendingWithdrawalWei)} ready — tap to receive.`
+                  : "₹0 (0 ETH) waiting right now. Refunds show here."
+                : "Connect wallet to pull refunds or repair payouts safely."}
             </span>
           </span>
         </button>

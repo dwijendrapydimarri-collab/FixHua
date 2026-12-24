@@ -1,5 +1,11 @@
 import { formatEther } from "ethers";
 
+/**
+ * Demo testnet conversion rate so Indian residential amounts read naturally.
+ * Always labeled in UI as a demo conversion rate (1 ETH = ₹10,00,000).
+ */
+export const DEMO_ETH_TO_INR = 1_000_000;
+
 export function shortAddress(address: string): string {
   if (!address || address.length < 10) return address || "—";
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
@@ -19,14 +25,61 @@ export function formatEthAmount(wei: bigint, maxDecimals = 5): string {
   return trimmed ? `${whole}.${trimmed}` : whole;
 }
 
+export function formatInrNumber(inr: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: inr > 0 && inr < 1 ? 2 : 0,
+  }).format(inr);
+}
+
+export function weiToInr(wei: bigint): number {
+  const eth = Number(formatEther(wei));
+  if (!Number.isFinite(eth)) return 0;
+  return eth * DEMO_ETH_TO_INR;
+}
+
+export function formatInrFromWei(wei: bigint): string {
+  return `₹${formatInrNumber(weiToInr(wei))}`;
+}
+
+export function formatInrFromEthString(ethStr: string): string {
+  const num = Number(ethStr);
+  if (!Number.isFinite(num)) return "₹0";
+  return `₹${formatInrNumber(num * DEMO_ETH_TO_INR)}`;
+}
+
+export function formatInrWithEth(wei: bigint, maxDecimals = 5): string {
+  return `${formatInrFromWei(wei)} (${formatEthAmount(wei, maxDecimals)} ETH)`;
+}
+
+export function formatInrWithEthString(ethStr: string): string {
+  const clean = ethStr.replace(/0+$/, "").replace(/\.$/, "") || "0";
+  return `${formatInrFromEthString(ethStr)} (${clean} ETH)`;
+}
+
 export function formatIstTimestamp(unixSeconds: bigint | number): string {
   const num = Number(unixSeconds);
   if (!Number.isFinite(num) || num <= 0) return "—";
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(num * 1000)) + " IST";
+  return (
+    new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(num * 1000)) + " IST"
+  );
+}
+
+export function formatShortIstDate(unixSeconds: bigint | number): string {
+  const num = Number(unixSeconds);
+  if (!Number.isFinite(num) || num <= 0) return "—";
+  return (
+    new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(num * 1000)) + " IST"
+  );
 }
 
 export function formatElapsed(raisedAtSeconds: bigint | number, nowMs: number): string {
@@ -71,7 +124,12 @@ export function isZeroHash(hash: string): boolean {
  */
 export function formatFriendlyRpcError(rawMessage: string): string {
   const lower = rawMessage.toLowerCase();
-  if (lower.includes("failed to fetch") || lower.includes("network error") || lower.includes("econn") || lower.includes("err_")) {
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("network error") ||
+    lower.includes("econn") ||
+    lower.includes("err_")
+  ) {
     return "Public Sepolia RPC is unreachable from this connection right now.";
   }
   if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("aborted")) {

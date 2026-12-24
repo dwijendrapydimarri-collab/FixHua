@@ -8,6 +8,10 @@ import {
   Database,
   Radio,
   RefreshCw,
+  ScrollText,
+  ShieldCheck,
+  Users,
+  Wrench,
 } from "lucide-react";
 import rawDemoData from "./data/demoData.json";
 import { DemoDataSchema, type LiveTicket } from "./lib/schemas";
@@ -32,24 +36,46 @@ import {
   type EthProviderWindow,
   type GhostCloseResult,
 } from "./contracts/fixhua";
+import { fetchSocietyLedger, type SocietyLedgerSnapshot } from "./contracts/ledger";
 import { Header } from "./components/Header";
 import { FlowBurstPipe } from "./components/FlowBurstPipe";
 import { FlowFloorSplit } from "./components/FlowFloorSplit";
 import { FlowProofVault } from "./components/FlowProofVault";
+import { FlowLedger } from "./components/FlowLedger";
 import { DemoControlsPanel } from "./components/DemoControlsPanel";
 import { ElderlyLiteMode } from "./components/ElderlyLiteMode";
-import { formatEthAmount, formatFriendlyRpcError, shortAddress } from "./lib/format";
+import { formatFriendlyRpcError, formatInrWithEth, shortAddress } from "./lib/format";
 
 const demoData = DemoDataSchema.parse(rawDemoData);
 
-type TabId = "burst-pipe" | "floor-split" | "proof-vault";
-const TAB_ITEMS: ReadonlyArray<{ id: TabId; label: string; ariaLabel: string }> = [
-  { id: "burst-pipe", label: "1 · Band nahi, fix hua", ariaLabel: "Flow 1: Band nahi, fix hua — RWA Burst Pipe" },
-  { id: "floor-split", label: "2 · Barabar hisaab", ariaLabel: "Flow 2: Barabar hisaab — 4-Flat Split" },
-  { id: "proof-vault", label: "3 · Proof Vault", ariaLabel: "Flow 3: Proof Vault — Move-In Stamp" },
+type TabId = "burst-pipe" | "floor-split" | "proof-vault" | "ledger";
+
+const TAB_ITEMS: ReadonlyArray<{
+  id: TabId;
+  shortLabel: string;
+  label: string;
+  ariaLabel: string;
+}> = [
+  { id: "burst-pipe", shortLabel: "Fix Hua", label: "Fix Hua · Burst Pipe", ariaLabel: "Flow 1: Fix Hua — Burst Pipe" },
+  { id: "floor-split", shortLabel: "Split", label: "Split · 4-Flat Motor", ariaLabel: "Flow 2: Split — 4-Flat Motor" },
+  { id: "proof-vault", shortLabel: "Vault", label: "Vault · Tamper Lab", ariaLabel: "Flow 3: Proof Vault and Tamper Lab" },
+  { id: "ledger", shortLabel: "Ledger", label: "Ledger · Live Feed", ariaLabel: "Tab 4: Live On-Chain Society Ledger" },
 ];
 
 type TxFlowKey = "burstPipe" | "floorSplit" | "proofVault";
+
+function renderNavIcon(id: TabId) {
+  switch (id) {
+    case "burst-pipe":
+      return <Wrench className="h-5 w-5" aria-hidden="true" />;
+    case "floor-split":
+      return <Users className="h-5 w-5" aria-hidden="true" />;
+    case "proof-vault":
+      return <ShieldCheck className="h-5 w-5" aria-hidden="true" />;
+    case "ledger":
+      return <ScrollText className="h-5 w-5" aria-hidden="true" />;
+  }
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("burst-pipe");
@@ -63,6 +89,10 @@ export function App() {
   const [ticketsById, setTicketsById] = useState<Record<string, LiveTicket>>({});
   const [availableTicketIds, setAvailableTicketIds] = useState<bigint[]>([]);
   const [selectedFlow1Id, setSelectedFlow1Id] = useState<bigint>(1n);
+
+  const [ledgerSnapshot, setLedgerSnapshot] = useState<SocietyLedgerSnapshot | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState("");
 
   const [rpcState, setRpcState] = useState<"idle" | "loading" | "live" | "error">(
     IS_CONTRACT_CONFIGURED ? "loading" : "idle",
@@ -86,6 +116,7 @@ export function App() {
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const refreshSeqRef = useRef(0);
+  const ledgerSeqRef = useRef(0);
 
   const isWrongNetwork = walletChainId !== null && walletChainId !== SEPOLIA_CHAIN_ID;
   const walletReady = Boolean(walletAddress && signer && !isWrongNetwork);
@@ -95,13 +126,29 @@ export function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load stored secret when selected Flow 1 ticket changes.
   useEffect(() => {
     const stored = readSecretFromStorage(selectedFlow1Id);
     if (stored) {
       setQrSecret(stored);
     }
   }, [selectedFlow1Id]);
+
+  const refreshLedger = useCallback(async (knownTickets?: LiveTicket[]) => {
+    if (!IS_CONTRACT_CONFIGURED) return;
+    const seq = ++ledgerSeqRef.current;
+    setLedgerLoading(true);
+    setLedgerError("");
+    try {
+      const snap = await fetchSocietyLedger(knownTickets);
+      if (seq !== ledgerSeqRef.current) return;
+      setLedgerSnapshot(snap);
+    } catch (err) {
+      if (seq !== ledgerSeqRef.current) return;
+      setLedgerError(err instanceof Error ? err.message : "Could not load Sepolia event logs.");
+    } finally {
+      if (seq === ledgerSeqRef.current) setLedgerLoading(false);
+    }
+  }, []);
 
   const refreshChainState = useCallback(
     async (addrOverride?: string, focusTicketId?: bigint, manual = false) => {
@@ -134,7 +181,6 @@ export function App() {
             : Promise.resolve(0n),
         ]);
 
-        // Drop stale out-of-order responses.
         if (seq !== refreshSeqRef.current) return;
 
         const map: Record<string, LiveTicket> = {};
@@ -151,6 +197,7 @@ export function App() {
         }
         setRpcError("");
         setRpcState("live");
+        void refreshLedger(loadedTickets);
       } catch (err) {
         if (seq !== refreshSeqRef.current) return;
         setRpcState("error");
@@ -159,15 +206,13 @@ export function App() {
         );
       }
     },
-    [walletAddress],
+    [walletAddress, refreshLedger],
   );
 
-  // Read live state from public Sepolia RPC BEFORE MetaMask connects.
   useEffect(() => {
     void refreshChainState();
   }, [refreshChainState]);
 
-  // Keep BrowserProvider, signer, walletAddress, and chainLabel synchronized across wallet changes.
   useEffect(() => {
     const eth = (window as EthProviderWindow).ethereum;
     if (!eth?.on || !eth?.removeListener) return;
@@ -233,7 +278,7 @@ export function App() {
         .catch(() => {
           setSigner(null);
           setWalletChainId(null);
-          setChainLabel("Wrong network");
+          setChainLabel("Wrong net");
           setStatusMessage("");
         });
     };
@@ -343,7 +388,6 @@ export function App() {
   const handleBook = useCallback(
     async (pro: string, arbiter: string, visitFeeWei: bigint, repairWei: bigint) => {
       const targetId = ticket1?.id ?? selectedFlow1Id;
-      // Always generate a fresh 32-byte CSPRNG secret per booking round (never reuse prior round secrets).
       const freshSecret = generateQrSecret();
       setQrSecret(freshSecret);
       writeSecretToStorage(targetId, freshSecret);
@@ -470,12 +514,14 @@ export function App() {
   );
 
   function selectTab(idx: number, focus = false) {
+    setLiteMode(false);
     setActiveTab(TAB_ITEMS[idx].id);
     const el = tabRefs.current[idx];
     if (el) {
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       if (focus) el.focus();
     }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
@@ -497,7 +543,7 @@ export function App() {
   const friendlyRpcFallback = rpcError ? formatFriendlyRpcError(rpcError) : "";
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col pb-20 md:pb-0">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -507,13 +553,15 @@ export function App() {
         hasPendingWithdrawal={hasPendingWithdrawal}
         rpcState={rpcState}
         isWrongNetwork={isWrongNetwork}
+        liteMode={liteMode}
+        onToggleLiteMode={() => setLiteMode((v) => !v)}
         onConnect={() => void handleConnect()}
         busy={busy || isWrongNetwork}
         chainLabel={chainLabel}
       />
 
-      <main className="mx-auto w-full min-w-0 max-w-[1120px] flex-1 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-8">
-        <section className="space-y-3 border-b border-[var(--border)] pb-4 sm:pb-5">
+      <main className="mx-auto w-full min-w-0 max-w-[1120px] flex-1 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-7">
+        <section className="space-y-2.5 border-b border-[var(--border)] pb-4">
           <h1
             id="main-content"
             tabIndex={-1}
@@ -522,7 +570,7 @@ export function App() {
             Closing and paying are separate. Payer and closer are separate.
           </h1>
           <p className="max-w-3xl text-sm text-[var(--ink-muted)] sm:text-base">
-            One unified escrow and Proof Vault for Indian homes, RWAs, builder floors, PGs, and remote kids managing parents&rsquo; flats. Built on Ethereum Sepolia with <strong>Proof</strong>, <strong>Hisaab</strong>, <strong>Bharosa</strong>, and <strong>Time par</strong> accountability.{" "}
+            <strong>Proof</strong>, <strong>Hisaab</strong>, and <strong>Bharosa</strong> for Indian homes, RWAs, builder floors, and PGs on Ethereum Sepolia.{" "}
             <span className="text-[var(--ink)]">
               The chain proves who said what, when, and holds the money.
             </span>
@@ -533,10 +581,10 @@ export function App() {
               role="status"
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 font-medium ${
                 rpcState === "live"
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  ? "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]"
                   : showRpcFallback
-                    ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]"
-                    : "border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--ink)]"
+                    ? "border-[var(--amber)]/40 bg-[var(--amber-soft)] text-[var(--amber)]"
+                    : "border-[var(--border-strong)] bg-[var(--surface-warm)] text-[var(--ink)]"
               }`}
             >
               {showRpcFallback ? (
@@ -564,7 +612,7 @@ export function App() {
                 type="button"
                 onClick={() => void refreshChainState(undefined, undefined, true)}
                 disabled={busy || rpcState === "loading"}
-                className="btn-secondary inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-60"
+                className="btn-secondary inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-60"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 shrink-0 ${rpcState === "loading" ? "animate-spin" : ""}`}
@@ -573,12 +621,38 @@ export function App() {
                 <span>{showRpcFallback ? "Retry" : "Refresh"}</span>
               </button>
             ) : null}
+
+            {walletAddress ? (
+              <button
+                type="button"
+                onClick={() => void handleWithdraw()}
+                disabled={busy || isWrongNetwork || !hasPendingWithdrawal}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors ${
+                  hasPendingWithdrawal
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[#d2eae3]"
+                    : "cursor-not-allowed border-[var(--border)] bg-[var(--surface-warm)] text-[var(--ink-muted)]"
+                }`}
+              >
+                <span>Pending: {formatInrWithEth(pendingWithdrawalWei)}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold text-white ${
+                    hasPendingWithdrawal ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+                  }`}
+                >
+                  Withdraw
+                </span>
+              </button>
+            ) : null}
+
+            <span className="text-[11px] text-[var(--ink-muted)]">
+              Demo rate: 1 ETH = ₹10,00,000
+            </span>
           </div>
 
           {showRpcFallback ? (
             <div
               role="status"
-              className="rounded-md border border-[var(--amber)] bg-[var(--amber-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)]"
+              className="rounded-xl border border-[var(--amber)] bg-[var(--amber-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)]"
             >
               <p className="font-medium">
                 {friendlyRpcFallback}{" "}
@@ -590,62 +664,9 @@ export function App() {
           ) : null}
         </section>
 
-        {/* Secondary controls strip (moved out of sticky single-row mobile header) */}
-        <nav
-          aria-label="Secondary controls"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <button
-            type="button"
-            onClick={() => setLiteMode((v) => !v)}
-            aria-pressed={liteMode}
-            className={`btn-secondary inline-flex items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold sm:text-sm ${
-              liteMode ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : ""
-            }`}
-          >
-            <Accessibility className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{liteMode ? "Full View" : "3-Button Lite"}</span>
-          </button>
-
-          {walletAddress ? (
-            <button
-              type="button"
-              onClick={() => void handleWithdraw()}
-              disabled={busy || isWrongNetwork || !hasPendingWithdrawal}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums transition-colors sm:text-sm ${
-                hasPendingWithdrawal
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[#d5e8de]"
-                  : "cursor-not-allowed border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)]"
-              }`}
-              aria-label={`Pending Withdrawal ${formatEthAmount(pendingWithdrawalWei)} ETH. Withdraw`}
-            >
-              <span>Pending: {formatEthAmount(pendingWithdrawalWei)} ETH</span>
-              <span
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold text-white ${
-                  hasPendingWithdrawal ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
-                }`}
-              >
-                Withdraw
-              </span>
-            </button>
-          ) : null}
-
-          {IS_CONTRACT_CONFIGURED ? (
-            <a
-              href={etherscanAddressUrl(CONTRACT_ADDRESS)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2.5 text-xs font-medium text-[var(--accent)] underline underline-offset-4 hover:text-[var(--accent-hover)] sm:ml-auto"
-            >
-              <span>Etherscan ({shortAddress(CONTRACT_ADDRESS)})</span>
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          ) : null}
-        </nav>
-
         <div aria-live="polite" className="space-y-2 empty:hidden">
           {statusMessage ? (
-            <div className="flex items-center gap-2 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm text-[var(--ink)]">
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm text-[var(--ink)]">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
               <span className="min-w-0 break-words">{statusMessage}</span>
             </div>
@@ -653,7 +674,7 @@ export function App() {
           {errorMessage ? (
             <div
               role="alert"
-              className="flex flex-col gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--danger)] sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--danger)] sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -664,7 +685,7 @@ export function App() {
                   type="button"
                   onClick={() => void handleConnect()}
                   disabled={busy}
-                  className="btn-secondary shrink-0 rounded-md px-3 text-xs font-semibold text-[var(--ink)] disabled:opacity-60"
+                  className="btn-secondary shrink-0 rounded-xl px-3 text-xs font-semibold text-[var(--ink)] disabled:opacity-60"
                 >
                   Switch to Sepolia
                 </button>
@@ -679,6 +700,7 @@ export function App() {
             pendingWithdrawalWei={pendingWithdrawalWei}
             isLiveConfigured={IS_CONTRACT_CONFIGURED}
             busy={busy || isWrongNetwork}
+            onExit={() => setLiteMode(false)}
             onRaiseIssue={async () => {
               if (!walletReady || !IS_CONTRACT_CONFIGURED) {
                 setLiteMode(false);
@@ -701,10 +723,11 @@ export function App() {
           />
         ) : (
           <>
+            {/* Desktop top navigation bar (>=768px); mobile uses fixed bottom nav below */}
             <div
               role="tablist"
-              aria-label="FixHua demo flows"
-              className="no-scrollbar tab-scroller -mx-1.5 flex flex-nowrap gap-2 overflow-x-auto px-1.5 py-1.5 snap-x snap-proximity"
+              aria-label="FixHua sections"
+              className="hidden flex-wrap gap-2 md:flex"
             >
               {TAB_ITEMS.map((tab, idx) => {
                 const selected = activeTab === tab.id;
@@ -722,9 +745,10 @@ export function App() {
                     tabIndex={selected ? 0 : -1}
                     onClick={() => selectTab(idx)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className="tab-pill snap-start px-4 py-2 text-sm font-semibold"
+                    className="tab-pill inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold"
                   >
-                    {tab.label}
+                    {renderNavIcon(tab.id)}
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
@@ -806,6 +830,19 @@ export function App() {
               />
             </div>
 
+            <div
+              role="tabpanel"
+              aria-labelledby="tab-ledger"
+              hidden={activeTab !== "ledger"}
+            >
+              <FlowLedger
+                snapshot={ledgerSnapshot}
+                loading={ledgerLoading}
+                error={ledgerError}
+                onRefresh={() => void refreshLedger()}
+              />
+            </div>
+
             <DemoControlsPanel demoData={demoData} />
           </>
         )}
@@ -817,7 +854,7 @@ export function App() {
             FixHua · IIT Hyderabad Blockchain Hackathon (Elan &amp; nVision 2027) · Zero ads.
           </p>
           <p>
-            Honest boundary: the chain records timestamps, hashes, and escrow — it does not inspect physical pipes or call municipal APIs.
+            Demo conversion rate: 1 ETH = ₹10,00,000. On-chain records timestamps, hashes &amp; escrow only.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -826,7 +863,7 @@ export function App() {
               className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[var(--ink)] underline underline-offset-4 hover:text-[var(--accent)]"
             >
               <Accessibility className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{liteMode ? "Exit 3-Button Lite" : "3-Button Lite Mode"}</span>
+              <span>{liteMode ? "Exit Lite Mode" : "3-Button Lite Mode"}</span>
             </button>
             {IS_CONTRACT_CONFIGURED ? (
               <a
@@ -842,6 +879,28 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      {/* Fixed mobile bottom navigation bar (<768px) */}
+      <nav aria-label="Primary mobile navigation" className="bottom-nav md:hidden">
+        <div className="grid grid-cols-4">
+          {TAB_ITEMS.map((tab, idx) => {
+            const selected = !liteMode && activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={selected ? "page" : undefined}
+                aria-label={tab.ariaLabel}
+                onClick={() => selectTab(idx)}
+                className="bottom-nav-btn flex flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium"
+              >
+                {renderNavIcon(tab.id)}
+                <span className="truncate">{tab.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

@@ -9,17 +9,25 @@ import {
   AlertCircle,
   ChevronDown,
   RefreshCw,
+  FileImage,
+  FileText,
+  FlaskConical,
 } from "lucide-react";
 import type { DemoData } from "../lib/schemas";
 import {
-  flipDeterministicByte,
   hashBytes,
   getReadContract,
   isValidAddress,
   MAX_HASH_FILE_BYTES,
 } from "../contracts/fixhua";
-import { formatFriendlyRpcError, formatIstTimestamp, shortAddress, shortHash } from "../lib/format";
+import {
+  formatFriendlyRpcError,
+  formatIstTimestamp,
+  shortAddress,
+  shortHash,
+} from "../lib/format";
 import { etherscanTxUrl } from "../contracts/config";
+import { RoleChip } from "./RoleChip";
 
 interface FlowProofVaultProps {
   demoData: DemoData;
@@ -32,7 +40,14 @@ interface FlowProofVaultProps {
   onCosign: (tenant: string, docHash: string) => Promise<void>;
 }
 
-type VerifyState =
+interface TamperDiff {
+  byteIndex: number;
+  beforeHex: string;
+  afterHex: string;
+  tamperedHash: string;
+}
+
+type VerifyPairState =
   | { status: "idle" }
   | { status: "invalid-owner" }
   | { status: "checking" }
@@ -40,9 +55,24 @@ type VerifyState =
   | {
       status: "done";
       source: "live" | "simulated";
-      stampedAt: bigint;
-      cosignedAt: bigint;
+      originalStampedAt: bigint;
+      originalCosignedAt: bigint;
+      tamperedStampedAt: bigint;
     };
+
+function buildTamperCopy(bytes: Uint8Array): TamperDiff {
+  const copy = new Uint8Array(bytes);
+  const idx = copy.length - 1;
+  const before = copy[idx];
+  const after = before ^ 0x01;
+  copy[idx] = after;
+  return {
+    byteIndex: idx,
+    beforeHex: `0x${before.toString(16).padStart(2, "0")}`,
+    afterHex: `0x${after.toString(16).padStart(2, "0")}`,
+    tamperedHash: hashBytes(copy),
+  };
+}
 
 export function FlowProofVault({
   demoData,
@@ -55,63 +85,59 @@ export function FlowProofVault({
   onCosign,
 }: FlowProofVaultProps) {
   const sample = demoData.vaultSample;
-  const [variant, setVariant] = useState<"original" | "edited" | "custom">("original");
-  const [sampleBytes, setSampleBytes] = useState<Uint8Array | null>(null);
-  const [activeHash, setActiveHash] = useState<string>("");
-  const [fileLabel, setFileLabel] = useState<string>("move-in-meter.svg (built-in sample)");
-  const [fileError, setFileError] = useState<string>("");
+  const [loadedLabel, setLoadedLabel] = useState(sample.title);
+  const [loadedIsImage, setLoadedIsImage] = useState(true);
+  const [previewUrl, setPreviewUrl] = useState<string>(sample.assetPath);
+  const [isObjectUrl, setIsObjectUrl] = useState(false);
+  const [loadedBytes, setLoadedBytes] = useState<Uint8Array | null>(null);
+  const [originalHash, setOriginalHash] = useState("");
+  const [tamperDiff, setTamperDiff] = useState<TamperDiff | null>(null);
+  const [fileError, setFileError] = useState("");
   const [ownerInput, setOwnerInput] = useState<string>(sample.defaultOwnerAddress);
   const [cosignerInput, setCosignerInput] = useState<string>(sample.defaultLandlordAddress);
   const [verifyNonce, setVerifyNonce] = useState(0);
-  const [verifyState, setVerifyState] = useState<VerifyState>({ status: "idle" });
+  const [verifyState, setVerifyState] = useState<VerifyPairState>({ status: "idle" });
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const variantRef = useRef(variant);
-  variantRef.current = variant;
+  const hasCustomUploadRef = useRef(false);
+
+  // Clean up object URLs so uploaded image previews never leak memory.
+  useEffect(() => {
+    return () => {
+      if (isObjectUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [isObjectUrl, previewUrl]);
+
+  async function loadBuiltInSample(force = false) {
+    try {
+      const res = await fetch(sample.assetPath);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!force && hasCustomUploadRef.current) return;
+      hasCustomUploadRef.current = false;
+      setLoadedBytes(bytes);
+      setOriginalHash(hashBytes(bytes));
+      setLoadedLabel("move-in-meter.svg (Sample Move-In Photo)");
+      setLoadedIsImage(true);
+      setIsObjectUrl(false);
+      setPreviewUrl(sample.assetPath);
+      setFileError("");
+      if (force) setTamperDiff(null);
+    } catch {
+      setFileError("Could not load built-in move-in sample.");
+    }
+  }
 
   useEffect(() => {
-    let active = true;
-    fetch(sample.assetPath)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      })
-      .then((buf) => {
-        if (!active) return;
-        const bytes = new Uint8Array(buf);
-        setSampleBytes(bytes);
-        // Never overwrite a custom file dropped before the built-in sample finished loading.
-        if (variantRef.current === "original") {
-          setActiveHash(hashBytes(bytes));
-          setFileLabel("move-in-meter.svg (Original)");
-        } else if (variantRef.current === "edited") {
-          setActiveHash(hashBytes(flipDeterministicByte(bytes)));
-          setFileLabel("move-in-meter.svg (1-Byte Edited Copy)");
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setFileError("Could not load built-in demo asset.");
-      });
-    return () => {
-      active = false;
-    };
+    void loadBuiltInSample(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample.assetPath]);
 
+  // Verify original hash (and tampered hash if simulated) live on Sepolia.
   useEffect(() => {
-    if (!sampleBytes) return;
-    if (variant === "original") {
-      setActiveHash(hashBytes(sampleBytes));
-      setFileLabel("move-in-meter.svg (Original)");
-      setFileError("");
-    } else if (variant === "edited") {
-      setActiveHash(hashBytes(flipDeterministicByte(sampleBytes)));
-      setFileLabel("move-in-meter.svg (1-Byte Edited Copy)");
-      setFileError("");
-    }
-  }, [variant, sampleBytes]);
-
-  useEffect(() => {
-    if (!activeHash) return;
+    if (!originalHash) return;
     if (!isValidAddress(ownerInput)) {
       setVerifyState({ status: "invalid-owner" });
       return;
@@ -125,11 +151,9 @@ export function FlowProofVault({
       setVerifyState({
         status: "done",
         source: "simulated",
-        stampedAt: variant === "original" && ownerMatchesSample ? 1766569200n : 0n,
-        cosignedAt:
-          variant === "original" && ownerMatchesSample && cosignerMatchesSample
-            ? 1766569500n
-            : 0n,
+        originalStampedAt: ownerMatchesSample ? 1766569200n : 0n,
+        originalCosignedAt: ownerMatchesSample && cosignerMatchesSample ? 1766569500n : 0n,
+        tamperedStampedAt: 0n,
       });
       return;
     }
@@ -137,16 +161,28 @@ export function FlowProofVault({
     let cancelled = false;
     setVerifyState({ status: "checking" });
     const contract = getReadContract();
+    const cleanOwner = ownerInput.trim();
     const cosignerValid = isValidAddress(cosignerInput);
+    const cleanCosigner = cosignerInput.trim();
+
     Promise.all([
-      contract.verifyDoc(ownerInput.trim(), activeHash) as Promise<bigint>,
+      contract.verifyDoc(cleanOwner, originalHash) as Promise<bigint>,
       cosignerValid
-        ? (contract.verifyCosign(ownerInput.trim(), activeHash, cosignerInput.trim()) as Promise<bigint>)
+        ? (contract.verifyCosign(cleanOwner, originalHash, cleanCosigner) as Promise<bigint>)
+        : Promise.resolve(0n),
+      tamperDiff
+        ? (contract.verifyDoc(cleanOwner, tamperDiff.tamperedHash) as Promise<bigint>)
         : Promise.resolve(0n),
     ])
-      .then(([stampedAt, cosignedAt]) => {
+      .then(([origTs, cosignTs, tamperTs]) => {
         if (!cancelled) {
-          setVerifyState({ status: "done", source: "live", stampedAt, cosignedAt });
+          setVerifyState({
+            status: "done",
+            source: "live",
+            originalStampedAt: origTs,
+            originalCosignedAt: cosignTs,
+            tamperedStampedAt: tamperTs,
+          });
         }
       })
       .catch((err) => {
@@ -163,11 +199,11 @@ export function FlowProofVault({
       cancelled = true;
     };
   }, [
-    activeHash,
+    originalHash,
+    tamperDiff,
     ownerInput,
     cosignerInput,
     isLiveConfigured,
-    variant,
     sample.defaultOwnerAddress,
     sample.defaultLandlordAddress,
     verifyNonce,
@@ -187,9 +223,21 @@ export function FlowProofVault({
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
       const digest = hashBytes(buf);
-      setVariant("custom");
-      setActiveHash(digest);
-      setFileLabel(`${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`);
+      hasCustomUploadRef.current = true;
+      setLoadedBytes(buf);
+      setOriginalHash(digest);
+      setTamperDiff(null);
+      setLoadedLabel(`${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`);
+      const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|gif)$/i.test(file.name);
+      setLoadedIsImage(isImg);
+      if (isImg) {
+        const nextUrl = URL.createObjectURL(file);
+        setIsObjectUrl(true);
+        setPreviewUrl(nextUrl);
+      } else {
+        setIsObjectUrl(false);
+        setPreviewUrl("");
+      }
       setFileError("");
     } catch (err) {
       setFileError(err instanceof Error ? err.message : "Could not hash selected file.");
@@ -198,6 +246,11 @@ export function FlowProofVault({
         fileInputRef.current.value = "";
       }
     }
+  }
+
+  function handleSimulateTamper() {
+    if (!loadedBytes) return;
+    setTamperDiff(buildTamperCopy(loadedBytes));
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
@@ -209,7 +262,8 @@ export function FlowProofVault({
     void handleFile(e.target.files?.[0]);
   }
 
-  const isVerified = verifyState.status === "done" && verifyState.stampedAt > 0n;
+  const origVerified = verifyState.status === "done" && verifyState.originalStampedAt > 0n;
+  const tamperVerified = verifyState.status === "done" && verifyState.tamperedStampedAt > 0n;
   const isRpcError = verifyState.status === "rpc-error";
   const isInvalidOwner = verifyState.status === "invalid-owner";
 
@@ -217,271 +271,345 @@ export function FlowProofVault({
     <div className="ledger-card space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <p className="font-mono text-xs font-medium uppercase tracking-wide text-[var(--accent)]">
-            Flow 3 · Proof Vault
-          </p>
-          <h2 className="mt-1 text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
-            {sample.title}
+          <h2 className="text-xl font-medium leading-snug text-[var(--ink)] sm:text-2xl">
+            Proof Vault &amp; Tamper Lab
           </h2>
-          <p className="mt-1 text-xs text-[var(--ink-muted)] sm:text-sm">{sample.subtitle}</p>
+          <p className="mt-1 text-xs text-[var(--ink-muted)] sm:text-sm">
+            {sample.subtitle}
+          </p>
         </div>
-        <span className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
+        <span className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent)]">
           Move-In Deposit Vault
         </span>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm sm:p-4">
-        <div className="min-w-0">
-          <dt className="text-xs font-medium text-[var(--ink-muted)]">Selected Mode</dt>
-          <dd className="mt-0.5 truncate font-mono text-sm font-semibold text-[var(--ink)]">
-            {variant === "original" ? "Original" : variant === "edited" ? "1-Byte Edited" : "Custom File"}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-xs font-medium text-[var(--ink-muted)]">Hash Preview</dt>
-          <dd className="mt-0.5 font-mono text-xs font-semibold text-[var(--ink)] sm:text-sm">
-            {activeHash ? shortHash(activeHash) : "Computing…"}
-          </dd>
-        </div>
-      </dl>
+      {/* Role Chips */}
+      <div className="flex flex-wrap gap-2" aria-label="Vault addresses">
+        <RoleChip role="Tenant" address={ownerInput} tone="default" />
+        <RoleChip role="Landlord" address={cosignerInput} tone="accent" />
+      </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="Compare original and tampered asset">
-            <button
-              type="button"
-              onClick={() => setVariant("original")}
-              aria-pressed={variant === "original"}
-              className={`inline-flex w-full items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto ${
-                variant === "original" ? "btn-primary" : "btn-secondary"
-              }`}
-            >
-              Original Move-In File
-            </button>
-            <button
-              type="button"
-              onClick={() => setVariant("edited")}
-              aria-pressed={variant === "edited"}
-              className={`inline-flex w-full items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto ${
-                variant === "edited" ? "btn-danger" : "btn-secondary"
-              }`}
-            >
-              1-Byte Edited Copy
-            </button>
-          </div>
+      {/* 1-Tap Controls */}
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+        <button
+          type="button"
+          onClick={() => void loadBuiltInSample(true)}
+          className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold sm:w-auto"
+        >
+          <FileImage className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+          <span>Load Sample Move-In Photo</span>
+        </button>
 
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-            className="rounded-md border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg)] p-4 text-center"
-          >
-            <Upload className="mx-auto h-5 w-5 text-[var(--ink-muted)]" aria-hidden="true" />
-            <p className="mt-1.5 text-sm font-medium text-[var(--ink)]">
-              Drop any photo or PDF to hash locally (never uploaded)
-            </p>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              Only the 32-byte keccak256 digest goes on-chain. Max 10 MB.
-            </p>
-            <label
-              htmlFor="vault-file-input"
-              className="btn-secondary mt-3 inline-flex w-full cursor-pointer items-center justify-center rounded-md px-4 text-sm font-semibold sm:w-auto sm:text-xs"
-            >
-              Choose file from device
-            </label>
-            <input
-              ref={fileInputRef}
-              id="vault-file-input"
-              type="file"
-              onChange={handleInputChange}
-              className="sr-only"
-            />
-          </div>
+        <button
+          type="button"
+          onClick={handleSimulateTamper}
+          disabled={!loadedBytes}
+          className="btn-danger inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+        >
+          <FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Simulate 1-Byte Tamper (Edited Photo)</span>
+        </button>
+      </div>
 
-          {fileError ? (
-            <p role="alert" className="text-xs font-medium text-[var(--danger)]">
-              {fileError}
-            </p>
-          ) : null}
+      {/* Drag & drop local file hasher */}
+      <div
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+        className="rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg)] p-4 text-center"
+      >
+        <Upload className="mx-auto h-5 w-5 text-[var(--ink-muted)]" aria-hidden="true" />
+        <p className="mt-1.5 text-sm font-medium text-[var(--ink)]">
+          Upload your own photo or PDF to hash locally (never uploaded)
+        </p>
+        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+          Only the 32-byte keccak256 fingerprint leaves your browser. Max 10 MB.
+        </p>
+        <label
+          htmlFor="vault-file-input"
+          className="btn-secondary mt-3 inline-flex w-full cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-semibold sm:w-auto sm:text-xs"
+        >
+          Choose file from device
+        </label>
+        <input
+          ref={fileInputRef}
+          id="vault-file-input"
+          type="file"
+          onChange={handleInputChange}
+          className="sr-only"
+        />
+      </div>
 
-          <div className="space-y-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[var(--ink-muted)]">Active asset: {fileLabel}</p>
-              <p className="mt-1 break-all font-mono text-xs text-[var(--ink)]">
-                {activeHash || "Computing keccak256..."}
+      {fileError ? (
+        <p role="alert" className="text-xs font-medium text-[var(--danger)]">
+          {fileError}
+        </p>
+      ) : null}
+
+      {/* RPC or invalid owner guard */}
+      {isRpcError || isInvalidOwner ? (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-xl border border-[var(--amber)] bg-[var(--amber-soft)] p-3.5 text-sm text-[var(--ink)] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--amber)]" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                {isInvalidOwner
+                  ? "Enter a valid tenant Ethereum address"
+                  : "Live verification paused (RPC unreachable)"}
+              </p>
+              <p className="text-xs">
+                {verifyState.status === "rpc-error"
+                  ? `${verifyState.message} Local keccak256 hashes remain valid.`
+                  : "Expected a 20-byte address starting with 0x. Edit inside Demo / Auditor Controls below."}
               </p>
             </div>
+          </div>
+          {isRpcError ? (
+            <button
+              type="button"
+              onClick={() => setVerifyNonce((n) => n + 1)}
+              className="btn-secondary inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-            <div
-              role="status"
-              className={`flex items-start gap-3 rounded-md border p-3.5 text-sm ${
-                verifyState.status === "checking" || verifyState.status === "idle"
-                  ? "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]"
-                  : isRpcError || isInvalidOwner
-                    ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--ink)]"
-                    : isVerified
-                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]"
-                      : "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--ink)]"
+      {/* Dramatic side-by-side comparison (Original vs 1-Byte Tampered Copy) */}
+      <div className={`grid gap-4 ${tamperDiff ? "md:grid-cols-2" : "md:grid-cols-[1.1fr_0.9fr]"}`}>
+        {/* Original Card */}
+        <article
+          className={`rounded-2xl border p-4 ${
+            origVerified
+              ? "border-[var(--accent)] bg-[var(--accent-soft)]/50"
+              : "border-[var(--border)] bg-[var(--surface)]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
+              <ShieldCheck
+                className={`h-4 w-4 shrink-0 ${origVerified ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"}`}
+                aria-hidden="true"
+              />
+              Original File
+            </h3>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                verifyState.status === "checking"
+                  ? "bg-[var(--surface-warm)] text-[var(--ink-muted)]"
+                  : origVerified
+                    ? "bg-[var(--accent)] text-white"
+                    : "bg-[var(--amber-soft)] text-[var(--amber)]"
               }`}
             >
-              {isRpcError || isInvalidOwner ? (
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--amber)]" aria-hidden="true" />
-              ) : isVerified ? (
-                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-              ) : (
-                <ShieldX className="mt-0.5 h-5 w-5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
-              )}
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="font-semibold">
-                  {verifyState.status === "checking"
-                    ? "Checking Sepolia Proof Vault..."
-                    : isInvalidOwner
-                      ? "Enter a valid tenant Ethereum address"
-                      : isRpcError
-                        ? "Live verification paused (RPC unreachable)"
-                        : isVerified
-                          ? "Verified record found"
-                          : "No Record (hash does not match)"}
-                </p>
-                {verifyState.status === "rpc-error" ? (
-                  <div className="space-y-2">
-                    <p className="text-xs text-[var(--ink)]">
-                      {verifyState.message} Your file hash is computed locally and was not treated as tampered.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setVerifyNonce((n) => n + 1)}
-                      className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold sm:w-auto"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Retry Verification</span>
-                    </button>
-                  </div>
-                ) : isInvalidOwner ? (
-                  <p className="text-xs text-[var(--ink)]">
-                    Expected a 20-byte hex address starting with <code>0x</code>. Open Demo / Auditor Controls below to edit.
-                  </p>
-                ) : isVerified && verifyState.status === "done" ? (
-                  <p className="break-words text-xs text-[var(--ink)]">
-                    Stamped: <span className="font-mono">{formatIstTimestamp(verifyState.stampedAt)}</span>
-                    <br />
-                    Landlord co-sign ({shortAddress(cosignerInput)}):{" "}
-                    <span className="font-mono">
-                      {verifyState.cosignedAt > 0n
-                        ? formatIstTimestamp(verifyState.cosignedAt)
-                        : "Not co-signed by this address"}
-                    </span>
-                    {verifyState.source === "simulated" ? (
-                      <span className="mt-1 block text-[var(--amber)]">
-                        Local preview before Sepolia deploy — live verification runs once contract address is set.
-                      </span>
-                    ) : null}
-                  </p>
-                ) : (
-                  <p className="text-xs text-[var(--ink)]">
-                    Even a 1-byte edit changes the keccak256 digest completely, so forged copies return timestamp 0.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-              <button
-                type="button"
-                onClick={() => void onStamp(activeHash)}
-                disabled={!isLiveConfigured || !walletReady || !activeHash || busy}
-                className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
-              >
-                <Stamp className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Stamp Hash</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void onCosign(ownerInput.trim(), activeHash)}
-                disabled={!isLiveConfigured || !walletReady || !activeHash || !isValidAddress(ownerInput) || busy}
-                className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
-              >
-                <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Landlord Co-Sign</span>
-              </button>
-            </div>
-
-            {/* Progressive disclosure: raw hex owner & co-signer address fields */}
-            <details className="auditor-details rounded-md border border-[var(--border-strong)] bg-[var(--bg)]">
-              <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <span className="block text-sm font-semibold text-[var(--ink)]">
-                      Demo / Auditor Controls
-                    </span>
-                    <span className="block text-[11px] text-[var(--ink-muted)]">
-                      Edit tenant &amp; landlord hex addresses ({shortAddress(ownerInput)})
-                    </span>
-                  </div>
-                </div>
-                <ChevronDown
-                  className="auditor-chevron h-4 w-4 shrink-0 text-[var(--ink-muted)]"
-                  aria-hidden="true"
-                />
-              </summary>
-
-              <div className="grid gap-3 rounded-b-md border-t border-[var(--border)] bg-[var(--surface)] p-3.5 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <label htmlFor="vault-owner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
-                    Tenant / Owner address
-                  </label>
-                  <input
-                    id="vault-owner-addr"
-                    type="text"
-                    value={ownerInput}
-                    onChange={(e) => setOwnerInput(e.target.value)}
-                    className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="vault-cosigner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
-                    Expected landlord co-signer
-                  </label>
-                  <input
-                    id="vault-cosigner-addr"
-                    type="text"
-                    value={cosignerInput}
-                    onChange={(e) => setCosignerInput(e.target.value)}
-                    className="field-input mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
-                  />
-                </div>
-              </div>
-            </details>
-
-            {lastTxHash ? (
-              <a
-                href={etherscanTxUrl(lastTxHash)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[var(--accent)] underline underline-offset-4"
-              >
-                View Proof Vault transaction on Sepolia Etherscan
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              </a>
-            ) : null}
+              {verifyState.status === "checking"
+                ? "Checking…"
+                : origVerified
+                  ? "Verified On-Chain"
+                  : "Not Yet Stamped"}
+            </span>
           </div>
-        </div>
 
-        <div className="min-w-0 space-y-2.5">
-          <div className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]">
-            <img
-              src={sample.assetPath}
-              alt={sample.assetAlt}
-              width={640}
-              height={360}
-              className="block aspect-[16/9] h-auto w-full object-cover"
+          <p className="mt-2 truncate text-xs font-medium text-[var(--ink-muted)]">{loadedLabel}</p>
+          <p className="mt-1 break-all rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 font-mono text-[11px] text-[var(--ink)]">
+            {originalHash || "Computing keccak256…"}
+          </p>
+
+          {verifyState.status === "done" ? (
+            <div className="mt-3 space-y-1 text-xs text-[var(--ink)]">
+              <p>
+                <strong>verifyDoc:</strong>{" "}
+                <span className="font-mono">
+                  {origVerified
+                    ? formatIstTimestamp(verifyState.originalStampedAt)
+                    : "Timestamp 0 (tap Stamp Hash to record on Sepolia)"}
+                </span>
+              </p>
+              <p>
+                <strong>Landlord co-sign ({shortAddress(cosignerInput)}):</strong>{" "}
+                <span className="font-mono">
+                  {verifyState.originalCosignedAt > 0n
+                    ? formatIstTimestamp(verifyState.originalCosignedAt)
+                    : "Not co-signed by this wallet"}
+                </span>
+              </p>
+              {verifyState.source === "simulated" ? (
+                <p className="text-[var(--amber)]">Preview mode — live check runs with deployed address.</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+            <button
+              type="button"
+              onClick={() => void onStamp(originalHash)}
+              disabled={!isLiveConfigured || !walletReady || !originalHash || busy}
+              className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+            >
+              <Stamp className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Stamp Hash</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onCosign(ownerInput.trim(), originalHash)}
+              disabled={
+                !isLiveConfigured || !walletReady || !originalHash || !isValidAddress(ownerInput) || busy
+              }
+              className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+            >
+              <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Landlord Co-Sign</span>
+            </button>
+          </div>
+        </article>
+
+        {/* Right slot: either live visual preview OR side-by-side Tampered Copy */}
+        {tamperDiff ? (
+          <article className="rounded-2xl border border-[var(--danger)] bg-[var(--danger-soft)]/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--danger)]">
+                <ShieldX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Tampered Copy (+1 byte)
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  tamperVerified
+                    ? "bg-[var(--amber)] text-white"
+                    : "bg-[var(--danger)] text-white"
+                }`}
+              >
+                {verifyState.status === "checking"
+                  ? "Checking…"
+                  : tamperVerified
+                    ? "Unexpected Match"
+                    : "Timestamp 0 · No Record"}
+              </span>
+            </div>
+
+            <p className="mt-2 text-xs font-medium text-[var(--ink)]">
+              Modified byte #{tamperDiff.byteIndex.toLocaleString("en-IN")}:{" "}
+              <code className="rounded bg-white px-1 py-0.5">{tamperDiff.beforeHex}</code>{" "}
+              &rarr;{" "}
+              <code className="rounded bg-white px-1 py-0.5 text-[var(--danger)]">
+                {tamperDiff.afterHex}
+              </code>
+            </p>
+            <p className="mt-1 break-all rounded-lg border border-[var(--danger)]/35 bg-white p-2 font-mono text-[11px] text-[var(--danger)]">
+              {tamperDiff.tamperedHash}
+            </p>
+
+            <p className="mt-3 text-xs text-[var(--ink)]">
+              <strong>Live Sepolia verifyDoc result:</strong>{" "}
+              <span className="font-mono font-semibold text-[var(--danger)]">
+                {tamperVerified
+                  ? formatIstTimestamp(
+                      verifyState.status === "done" ? verifyState.tamperedStampedAt : 0n,
+                    )
+                  : "0 (No Record found)"}
+              </span>
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+              Hash changed from <code className="font-mono">{shortHash(originalHash)}</code> to{" "}
+              <code className="font-mono">{shortHash(tamperDiff.tamperedHash)}</code>. Even an invisible 1-byte edit invalidates the proof immediately.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setTamperDiff(null)}
+              className="btn-secondary mt-4 inline-flex w-full items-center justify-center rounded-xl px-3.5 text-xs font-semibold sm:w-auto"
+            >
+              Back to File Preview
+            </button>
+          </article>
+        ) : (
+          <div className="min-w-0 space-y-2.5">
+            {loadedIsImage && previewUrl ? (
+              <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-warm)]">
+                <img
+                  src={previewUrl}
+                  alt={`Preview of ${loadedLabel}`}
+                  className="block aspect-[16/9] h-auto w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex aspect-[16/9] flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-warm)] p-4 text-center">
+                <FileText className="h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
+                <p className="max-w-full truncate text-sm font-medium text-[var(--ink)]">
+                  {loadedLabel}
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">Non-image document hashed in memory</p>
+              </div>
+            )}
+            <p className="text-xs text-[var(--ink-muted)]">
+              Bharosa: co-signs are keyed per <code>(tenant, docHash, cosigner)</code> so strangers cannot block your landlord&rsquo;s signature.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Progressive disclosure: raw hex owner & co-signer address fields */}
+      <details className="auditor-details rounded-xl border border-[var(--border-strong)] bg-[var(--bg)]">
+        <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+            <div className="min-w-0">
+              <span className="block text-sm font-semibold text-[var(--ink)]">
+                Demo / Auditor Controls
+              </span>
+              <span className="block text-[11px] text-[var(--ink-muted)]">
+                Override tenant &amp; landlord addresses ({shortAddress(ownerInput)})
+              </span>
+            </div>
+          </div>
+          <ChevronDown
+            className="auditor-chevron h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+            aria-hidden="true"
+          />
+        </summary>
+
+        <div className="grid gap-3 rounded-b-xl border-t border-[var(--border)] bg-[var(--surface)] p-3.5 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label htmlFor="vault-owner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
+              Tenant / Owner address
+            </label>
+            <input
+              id="vault-owner-addr"
+              type="text"
+              value={ownerInput}
+              onChange={(e) => setOwnerInput(e.target.value)}
+              className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
             />
           </div>
-          <p className="text-xs text-[var(--ink-muted)]">
-            Bharosa: co-signs are keyed per <code>(tenant, docHash, cosigner)</code>, so an unrelated stranger cannot block the real landlord from signing.
-          </p>
+          <div className="min-w-0">
+            <label htmlFor="vault-cosigner-addr" className="block text-xs font-medium text-[var(--ink-muted)]">
+              Expected landlord co-signer
+            </label>
+            <input
+              id="vault-cosigner-addr"
+              type="text"
+              value={cosignerInput}
+              onChange={(e) => setCosignerInput(e.target.value)}
+              className="field-input mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[var(--ink)]"
+            />
+          </div>
         </div>
-      </div>
+      </details>
+
+      {lastTxHash ? (
+        <a
+          href={etherscanTxUrl(lastTxHash)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[var(--accent)] underline underline-offset-4"
+        >
+          View Proof Vault transaction on Sepolia Etherscan
+          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </a>
+      ) : null}
     </div>
   );
 }
